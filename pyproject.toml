@@ -1,0 +1,25 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "lighthouse-sorter"
+version = "0.1.0"
+description = "Amplitude-only spike sorter for 'lighthouse' units on Litke MEA (or generic) raw recordings, with Kilosort-style output."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{name = "Dragos Rezeanu", email = "DRezeanu@uw.edu"}]
+
+dependencies = [
+    "litkeio",
+    "numpy",
+    "scipy",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/lighthouse_sorter"]
