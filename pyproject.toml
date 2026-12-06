@@ -8,6 +8,7 @@ version = "0.1.0"
 description = "Amplitude-only spike sorter for 'lighthouse' units on Litke MEA (or generic) raw recordings, with Kilosort-style output."
 readme = "README.md"
 requires-python = ">=3.10"
+license = "MIT"
 authors = [{name = "Dragos Rezeanu", email = "DRezeanu@uw.edu"}]
 
 dependencies = [
