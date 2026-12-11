@@ -19,6 +19,8 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "marimo",
+    "matplotlib",
     "pytest",
     "vision-utils",
 ]
