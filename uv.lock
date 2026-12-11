@@ -58,7 +58,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "litkeio" },
+    { name = "litkeio", specifier = ">=0.2.0" },
     { name = "numpy" },
     { name = "scipy" },
 ]
@@ -68,16 +68,19 @@ dev = [{ name = "pytest" }]
 
 [[package]]
 name = "litkeio"
-version = "0.1.0"
+version = "0.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "scipy", version = "1.15.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
+    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a2/96/ef6d148defe7383ef3693bea2a70648da8491b3273d9369840fe96f6530a/litkeio-0.1.0.tar.gz", hash = "sha256:b00cefb12991ba74afb7a2fadf1ff1dbf0c5cbb54e3dfb8050c655a63f214864", size = 47633, upload-time = "2026-12-05T04:19:21.452Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/0f/53/0697105be842c5b34a128fe95551e124b4d510979ff6b2458b03090ab3d8/litkeio-0.2.0.tar.gz", hash = "sha256:c89e0a0b0181fa2b51ee5c4ad42024ab184e213fcf7a94059bcde6adbd3ce8fa", size = 82213, upload-time = "2026-12-11T20:16:58.689Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/25/55/322d0cb3f932e0d3c29fa1a65addb214fd124f721aa0e5fd55531ba59f1a/litkeio-0.1.0-py3-none-any.whl", hash = "sha256:8fdaef85fcf0e6344530fe711f0e5426ddd16aaa53b77a85bc0e451cb596ae6f", size = 13645, upload-time = "2026-12-05T04:19:22.512Z" },
+    { url = "https://files.pythonhosted.org/packages/cd/fd/38665f1c38992a9350e1543233b67975b4f65845f1ef43368124cb8ba59c/litkeio-0.2.0-py3-none-any.whl", hash = "sha256:c9f41805a0fb74789e4f897bbd1b813125d9bb4331e5d764e2a6ee9154cae67e", size = 29181, upload-time = "2026-12-11T20:16:59.702Z" },
 ]
 
 [[package]]
