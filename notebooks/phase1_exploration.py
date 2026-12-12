@@ -3,7 +3,7 @@ import marimo
 __generated_with = "0.23.11"
 app = marimo.App(width="full")
 
-with app.setup:
+with app.setup(hide_code=True):
     from pathlib import Path
 
     import marimo as mo
@@ -18,6 +18,12 @@ with app.setup:
     LIGHTHOUSE_ROOT = Path("/media/drezeanu/MEA_SSD/lighthouse/data/sorted")
     KILOSORT_ROOT = Path("/media/drezeanu/MEA_SSD/mea_ssd/data/sorted")
     SORT_SUBFOLDER = "kilosort2.5"
+
+    plt.rcParams.update({
+        "font.size": 13, "axes.titlesize": 14, "axes.labelsize": 13,
+        "xtick.labelsize": 12, "ytick.labelsize": 12, "legend.fontsize": 11,
+        "legend.title_fontsize": 12, "figure.titlesize": 16,
+    })
     DATASETS = [
         ("20260508C", "data004"),
         ("20260508C", "data007"),
@@ -26,8 +32,8 @@ with app.setup:
     ]
 
     # Fixed series colors: identity follows the entity, never the cutoff count.
-    SOURCE_COLORS = {"lighthouse": "#1f77b4", "kilosort": "#ff7f0e"}
-    SERIES_COLORS = ["#2ca02c", "#d62728", "#9467bd", "#8c564b", "#e377c2"]
+    SOURCE_COLORS = {"lighthouse": "C0", "kilosort": "C1"}
+    SERIES_COLORS = ['C2', 'C3', 'C4', 'C5', 'C6']
 
     # Old Defocus-Analysis method, reproduced with its exact constants.
     OLD_SAMPLE_RATE_HZ = 20_000  # hard-coded in clean_raw_trace
@@ -40,7 +46,7 @@ with app.setup:
     OLD_BOUNDARY_CUTOFF = 0.3
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _():
     mo.md(r"""
     # Phase 1: exploration
@@ -52,18 +58,17 @@ def _():
     return
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _():
     # Pair: Dragos fills these in. Downstream cells stop until they are set.
-    HIGHPASS_CUTOFFS_HZ = None  # list; plan candidates 150 / 300 / 500
-    FILTER_ORDER = None  # Butterworth order (single pass)
-    THRESHOLD_K = None  # detection threshold in noise sigmas
-    DEAD_TIME_MS = None  # minimum spacing between crossings
-    KDE_BANDWIDTHS_SIGMA = None  # list of fixed KDE widths in noise-sigma units
-    PSD_WINDOW_S = None  # seconds of raw data fed to Welch
-    PSD_SEGMENT_S = None  # Welch segment length in seconds
-    TRACE_WINDOW_S = None  # width of the trace view
-    REFERENCE_ALIGN_MS = None  # +/- window around a reference spike time
+    HIGHPASS_CUTOFFS_HZ = [200, 250, 300, 350] # list; plan candidates 150 / 300 / 500
+    FILTER_ORDER = 2  # Butterworth order (single pass)
+    THRESHOLD_K = 3  # detection threshold in noise sigmas
+    DEAD_TIME_MS = 1.0  # minimum spacing between crossings; old code: 20 samples
+    KDE_BANDWIDTHS_SIGMA = [0.5, 0.75, 1.0]  # fixed KDE widths, noise-sigma units
+    PSD_WINDOW_S = 5  # seconds of raw data fed to Welch
+    PSD_SEGMENT_S = 0.5  # Welch segment length in seconds
+    REFERENCE_ALIGN_MS = 1.25  # +/- window around a reference spike time
     return (
         DEAD_TIME_MS,
         FILTER_ORDER,
@@ -73,11 +78,10 @@ def _():
         PSD_WINDOW_S,
         REFERENCE_ALIGN_MS,
         THRESHOLD_K,
-        TRACE_WINDOW_S,
     )
 
 
-@app.function
+@app.function(hide_code=True)
 def load_reference_units(sort_folder):
     """Spike times and dominant electrode (EI trough) for every unit."""
     datafile_stem = next(Path(sort_folder).glob("*.neurons")).stem
@@ -102,7 +106,7 @@ def load_reference_units(sort_folder):
     return units, missing_ei_ids, neurons.n_samples
 
 
-@app.function
+@app.function(hide_code=True)
 def highpass(raw_trace, sample_rate, cutoff_hz, filter_order):
     """Mean-subtract in float, then zero-phase Butterworth high-pass."""
     sos = signal.butter(
@@ -112,7 +116,7 @@ def highpass(raw_trace, sample_rate, cutoff_hz, filter_order):
     return signal.sosfiltfilt(sos, centered).astype(np.float32)
 
 
-@app.function
+@app.function(hide_code=True)
 def detect_crossings(filtered_trace, threshold_k, dead_time_samples):
     """Negative peaks below -k * MAD sigma; amplitudes returned positive."""
     noise_sigma = np.median(np.abs(filtered_trace)) / 0.6745
@@ -124,7 +128,7 @@ def detect_crossings(filtered_trace, threshold_k, dead_time_samples):
     return crossing_times, -filtered_trace[crossing_times], noise_sigma
 
 
-@app.function
+@app.function(hide_code=True)
 def reference_amplitudes(filtered_trace, spike_times, align_samples):
     """Most negative filtered sample within +/- align window of each spike."""
     in_bounds = (spike_times >= align_samples) & (
@@ -135,31 +139,32 @@ def reference_amplitudes(filtered_trace, spike_times, align_samples):
     return -filtered_trace[windows].min(axis=1)
 
 
-@app.function
-def fraction_matched(crossing_times, reference_times, tolerance_samples):
-    """Fraction of crossings within tolerance of any reference spike."""
-    if len(crossing_times) == 0 or len(reference_times) == 0:
+@app.function(hide_code=True)
+def fraction_detected(reference_times, crossing_times, tolerance_samples):
+    """Fraction of reference spikes with a crossing within tolerance."""
+    if len(reference_times) == 0 or len(crossing_times) == 0:
         return np.nan
-    insert_index = np.searchsorted(reference_times, crossing_times)
-    left = reference_times[np.clip(insert_index - 1, 0, len(reference_times) - 1)]
-    right = reference_times[np.clip(insert_index, 0, len(reference_times) - 1)]
-    nearest = np.minimum(np.abs(crossing_times - left), np.abs(right - crossing_times))
+    insert_index = np.searchsorted(crossing_times, reference_times)
+    left = crossing_times[np.clip(insert_index - 1, 0, len(crossing_times) - 1)]
+    right = crossing_times[np.clip(insert_index, 0, len(crossing_times) - 1)]
+    nearest = np.minimum(np.abs(reference_times - left),
+                         np.abs(right - reference_times))
     return float(np.mean(nearest <= tolerance_samples))
 
 
-@app.function
+@app.function(hide_code=True)
 def units_on_electrode(units, electrode):
     return [unit for unit in units if unit["electrode"] == electrode]
 
 
-@app.function
+@app.function(hide_code=True)
 def merged_spike_times(units):
     if not units:
         return np.array([], dtype=np.int64)
     return np.sort(np.concatenate([unit["spike_times"] for unit in units]))
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _():
     dataset_dropdown = mo.ui.dropdown(
         options={f"{experiment} {datafile}": (experiment, datafile)
@@ -171,7 +176,7 @@ def _():
     return (dataset_dropdown,)
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(dataset_dropdown):
     experiment, datafile = dataset_dropdown.value
     raw_folder = RAW_ROOT / experiment / datafile
@@ -188,7 +193,7 @@ def _(dataset_dropdown):
     return datafile, experiment, n_samples, num_electrodes, raw_folder, sample_rate
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(datafile, experiment, n_samples):
     lighthouse_units, _lh_missing, _lh_n_samples = load_reference_units(
         LIGHTHOUSE_ROOT / experiment / datafile / SORT_SUBFOLDER
@@ -206,7 +211,7 @@ def _(datafile, experiment, n_samples):
     return kilosort_units, lighthouse_units
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(kilosort_units, lighthouse_units, num_electrodes):
     _category_order = ["both", "kilosort only", "lighthouse only", "neither"]
     _rows = []
@@ -238,7 +243,7 @@ def _(kilosort_units, lighthouse_units, num_electrodes):
     return (electrode_table,)
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _():
     load_button = mo.ui.run_button(
         label="Load selected electrodes (whole datafile; can take minutes)"
@@ -247,7 +252,7 @@ def _():
     return (load_button,)
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(electrode_table, load_button, n_samples, raw_folder):
     mo.stop(not load_button.value, mo.md("Select 3-4 electrodes, then load."))
     selected_electrodes = sorted(row["electrode"] for row in electrode_table.value)
@@ -263,7 +268,7 @@ def _(electrode_table, load_button, n_samples, raw_folder):
     return raw_traces, selected_electrodes
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(n_samples, sample_rate, selected_electrodes):
     focus_dropdown = mo.ui.dropdown(
         options={str(electrode): electrode for electrode in selected_electrodes},
@@ -271,14 +276,19 @@ def _(n_samples, sample_rate, selected_electrodes):
         label="Focus electrode",
     )
     trace_start = mo.ui.number(
-        start=0, stop=n_samples / sample_rate, step=0.1, value=0,
+        start=0, stop=n_samples / sample_rate, step=0.1, value=2.9,
         label="Trace start (s)",
     )
-    mo.hstack([focus_dropdown, trace_start], justify="start")
-    return focus_dropdown, trace_start
+    trace_window = mo.ui.number(
+        start=1, stop=10_000, step=1, value=150, label="Trace window (ms)",
+    )
+    mo.hstack(
+        [focus_dropdown, trace_start, trace_window], align="center", justify="center"
+    )
+    return focus_dropdown, trace_start, trace_window
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(
     DEAD_TIME_MS,
     FILTER_ORDER,
@@ -317,11 +327,13 @@ def _(
     )
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(
-    TRACE_WINDOW_S,
+    FILTER_ORDER,
     THRESHOLD_K,
+    datafile,
     detections_by_cutoff,
+    experiment,
     filtered_by_cutoff,
     focus_electrode,
     focus_kilosort_units,
@@ -329,10 +341,10 @@ def _(
     raw_traces,
     sample_rate,
     trace_start,
+    trace_window,
 ):
-    mo.stop(TRACE_WINDOW_S is None, mo.md("Set TRACE_WINDOW_S."))
     _first = int(trace_start.value * sample_rate)
-    _last = _first + int(TRACE_WINDOW_S * sample_rate)
+    _last = _first + int(trace_window.value * sample_rate / 1000)
     _time_s = np.arange(_first, _last) / sample_rate
     _raw = raw_traces[focus_electrode][_first:_last].astype(np.float32)
     _references = {
@@ -341,18 +353,24 @@ def _(
     }
     _fig, _axes = plt.subplots(
         1 + len(filtered_by_cutoff), 1, sharex=True,
-        figsize=(14, 2.2 * (1 + len(filtered_by_cutoff))),
+        figsize=(14, 3 * (1 + len(filtered_by_cutoff))),
     )
     _axes[0].plot(_time_s, _raw - _raw.mean(), color="0.3", linewidth=0.6)
-    _axes[0].set_ylabel("raw (ADC)")
+    _axes[0].set_ylabel("ADC")
+    _axes[0].set_title("Unfiltered (mean-subtracted)", loc="left")
     for _index, (_cutoff, _filtered) in enumerate(filtered_by_cutoff.items()):
         _ax = _axes[_index + 1]
         _ax.plot(_time_s, _filtered[_first:_last],
                  color=SERIES_COLORS[_index], linewidth=0.6)
         _noise_sigma = detections_by_cutoff[_cutoff][2]
         _ax.axhline(-THRESHOLD_K * _noise_sigma, color="0.5", linestyle="--",
-                    linewidth=0.8)
-        _ax.set_ylabel(f"{_cutoff} Hz")
+                    linewidth=0.8, label=f"threshold −{THRESHOLD_K}σ")
+        _ax.set_ylabel("ADC")
+        _ax.set_title(
+            f"High-pass {_cutoff} Hz (Butterworth order {FILTER_ORDER}, zero-phase), "
+            f"σ = {_noise_sigma:.1f} ADC",
+            loc="left",
+        )
     # Reference spike ticks along the top of every panel (axes-fraction y).
     for _ax in _axes:
         for (_source, _times), (_low, _high) in zip(
@@ -361,15 +379,19 @@ def _(
             _visible = _times[(_times >= _first) & (_times < _last)] / sample_rate
             _ax.vlines(_visible, _low, _high, transform=_ax.get_xaxis_transform(),
                        color=SOURCE_COLORS[_source], linewidth=1.0, label=_source)
-    _axes[0].legend(loc="upper right", fontsize=8)
+    _axes[0].legend(title="reference spikes", loc="upper right")
+    _axes[1].legend(loc="lower right")
     _axes[-1].set_xlabel("time (s)")
-    _fig.suptitle(f"electrode {focus_electrode}")
+    _fig.suptitle(f"{experiment} {datafile}, electrode {focus_electrode}: traces")
     _fig.tight_layout()
-    _fig
+
+    mo.vstack([
+        _fig,
+    ])
     return
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(
     FILTER_ORDER,
     HIGHPASS_CUTOFFS_HZ,
@@ -392,7 +414,11 @@ def _(
     _ax_psd.loglog(_frequencies[1:], _power[1:], color="0.3", linewidth=0.8)
     _ax_psd.set_xlabel("frequency (Hz)")
     _ax_psd.set_ylabel("PSD (ADC$^2$/Hz)")
-    _ax_psd.set_title(f"raw, electrode {focus_electrode}")
+    _ax_psd.set_title(
+        f"Unfiltered PSD (Welch, {PSD_SEGMENT_S} s segments, "
+        f"first {PSD_WINDOW_S} s)",
+        loc="left",
+    )
     for _index, _cutoff in enumerate(HIGHPASS_CUTOFFS_HZ):
         _sos = signal.butter(FILTER_ORDER, _cutoff, btype="highpass",
                              fs=sample_rate, output="sos")
@@ -406,13 +432,17 @@ def _(
     _ax_response.set_ylim(-60, 5)
     _ax_response.set_xlabel("frequency (Hz)")
     _ax_response.set_ylabel("gain (dB), single pass")
-    _ax_response.legend()
+    _ax_response.set_title(
+        f"High-pass gain, Butterworth order {FILTER_ORDER}", loc="left"
+    )
+    _ax_response.legend(title="cutoff")
+    _fig.suptitle(f"electrode {focus_electrode}: noise spectrum and filters")
     _fig.tight_layout()
     _fig
     return
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(
     KDE_BANDWIDTHS_SIGMA,
     REFERENCE_ALIGN_MS,
@@ -459,9 +489,11 @@ def _(
                           linewidth=1.2, label=_name)
         _ax_hist.set_yscale("log")
         _ax_hist.set_title(
-            f"{_cutoff} Hz: {len(_times):,} crossings, σ = {_noise_sigma:.1f}"
+            f"High-pass {_cutoff} Hz\n{len(_times):,} crossings, "
+            f"σ = {_noise_sigma:.1f} ADC",
+            loc="left",
         )
-        _ax_hist.legend(fontsize=8)
+        _ax_hist.legend(title="KDE bandwidth")
         for _row, (_source, _unit) in enumerate(_reference_units):
             _unit_amplitudes = reference_amplitudes(
                 _filtered, _unit["spike_times"], _align_samples
@@ -471,17 +503,24 @@ def _(
         _ax_rug.set_yticks(range(len(_reference_units)))
         _ax_rug.set_yticklabels(
             [f"{s[:2].upper()} {u['unit_id']}" for s, u in _reference_units],
-            fontsize=7,
+            fontsize=10,
         )
-        _ax_rug.set_xlabel("amplitude (ADC, positive = negative peak)")
-    _axes[0, 0].set_ylabel("density")
-    _fig.suptitle(f"electrode {focus_electrode}")
+        _ax_rug.set_xlabel("crossing amplitude (ADC, depth of negative peak)")
+    _axes[0, 0].set_ylabel("density (log)")
+    _axes[1, 0].set_ylabel("reference\nunits", fontsize=11)
+    _fig.suptitle(
+        f"electrode {focus_electrode}: amplitude distributions per cutoff "
+        "(rugs: LH = lighthouse, KS = kilosort spike amplitudes)"
+    )
     _fig.tight_layout()
-    _fig
+
+    mo.vstack([
+        _fig
+    ])
     return
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(
     REFERENCE_ALIGN_MS,
     focus_electrode,
@@ -521,7 +560,7 @@ def _(
         _ax.axvline(_grid[_valley], color="0.2" if _accepted else "0.7",
                     linestyle="-" if _accepted else ":", linewidth=1.0)
         _ax.annotate(f"{_ratio:.2f}", (_grid[_valley], _density_norm[_valley]),
-                     textcoords="offset points", xytext=(3, 6), fontsize=8)
+                     textcoords="offset points", xytext=(3, 6), fontsize=11)
     for _source, _units in [("lighthouse", focus_lighthouse_units),
                             ("kilosort", focus_kilosort_units)]:
         for _unit in _units:
@@ -532,17 +571,26 @@ def _(
                         linewidth=0.8, alpha=0.7)
     _ax.set_yscale("log")
     _ax.set_xlabel("amplitude (ADC)")
-    _ax.set_ylabel("normalized density (scott)")
+    _ax.set_ylabel("normalized density (Scott KDE)")
     _ax.set_title(
-        f"old method, electrode {focus_electrode}: solid = dip < "
-        f"{OLD_BOUNDARY_CUTOFF}; colored = reference unit median amplitude"
+        f"Old method, electrode {focus_electrode}: {OLD_CUTOFF_HZ} Hz order "
+        f"{OLD_FILTER_ORDER}, k = {OLD_THRESHOLD_K}; numbers are dip ratios",
+        loc="left",
     )
+    _ax.legend(handles=[
+        plt.Line2D([], [], color="0.2", label=f"valley, dip < {OLD_BOUNDARY_CUTOFF}"),
+        plt.Line2D([], [], color="0.7", linestyle=":", label="valley, rejected"),
+        plt.Line2D([], [], color=SOURCE_COLORS["lighthouse"],
+                   label="lighthouse unit median"),
+        plt.Line2D([], [], color=SOURCE_COLORS["kilosort"],
+                   label="kilosort unit median"),
+    ], loc="upper right")
     _fig.tight_layout()
     _fig
     return
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(
     DEAD_TIME_MS,
     FILTER_ORDER,
@@ -579,11 +627,13 @@ def _(
                     "noise σ (ADC)": round(float(_noise_sigma), 2),
                     "crossings": len(_times),
                     "rate (Hz)": round(len(_times) / _duration_s, 1),
-                    "matched lighthouse": fraction_matched(
-                        _times, _lh_times, _tolerance_samples
+                    "lighthouse spikes": len(_lh_times),
+                    "lighthouse detected": fraction_detected(
+                        _lh_times, _times, _tolerance_samples
                     ),
-                    "matched kilosort": fraction_matched(
-                        _times, _ks_times, _tolerance_samples
+                    "kilosort spikes": len(_ks_times),
+                    "kilosort detected": fraction_detected(
+                        _ks_times, _times, _tolerance_samples
                     ),
                 }
             )
@@ -591,7 +641,7 @@ def _(
     return
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _():
     mo.md(r"""
     ## Interpretation
