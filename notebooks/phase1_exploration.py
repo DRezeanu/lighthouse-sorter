@@ -9,6 +9,7 @@ with app.setup(hide_code=True):
     import marimo as mo
     import numpy as np
     import matplotlib.pyplot as plt
+    from matplotlib.lines import Line2D
     import visionloader as vl
     from scipy import signal
     from scipy.stats import gaussian_kde
@@ -20,10 +21,11 @@ with app.setup(hide_code=True):
     SORT_SUBFOLDER = "kilosort2.5"
 
     plt.rcParams.update({
-        "font.size": 13, "axes.titlesize": 14, "axes.labelsize": 13,
-        "xtick.labelsize": 12, "ytick.labelsize": 12, "legend.fontsize": 11,
-        "legend.title_fontsize": 12, "figure.titlesize": 16,
+        "font.size": 14, "axes.titlesize": 15, "axes.labelsize": 14,
+        "xtick.labelsize": 13, "ytick.labelsize": 13, "legend.fontsize": 12,
+        "legend.title_fontsize": 13, "figure.titlesize": 17,
     })
+
     DATASETS = [
         ("20260508C", "data004"),
         ("20260508C", "data007"),
@@ -61,7 +63,7 @@ def _():
 @app.cell(hide_code=True)
 def _():
     # Pair: Dragos fills these in. Downstream cells stop until they are set.
-    HIGHPASS_CUTOFFS_HZ = [200, 250, 300, 350] # list; plan candidates 150 / 300 / 500
+    HIGHPASS_CUTOFFS_HZ = [250, 300, 350] # list; plan candidates 150 / 300 / 500
     FILTER_ORDER = 2  # Butterworth order (single pass)
     THRESHOLD_K = 3  # detection threshold in noise sigmas
     DEAD_TIME_MS = 1.0  # minimum spacing between crossings; old code: 20 samples
@@ -172,7 +174,11 @@ def _():
         value=f"{DATASETS[0][0]} {DATASETS[0][1]}",
         label="Dataset",
     )
-    dataset_dropdown
+
+    mo.vstack([
+        dataset_dropdown,
+    ])
+
     return (dataset_dropdown,)
 
 
@@ -239,7 +245,11 @@ def _(kilosort_units, lighthouse_units, num_electrodes):
     _rows.sort(key=lambda row: (_category_order.index(row["category"]),
                                 row["electrode"]))
     electrode_table = mo.ui.table(_rows, selection="multi", page_size=20)
-    electrode_table
+
+    mo.vstack([
+        electrode_table,
+    ])
+
     return (electrode_table,)
 
 
@@ -248,7 +258,9 @@ def _():
     load_button = mo.ui.run_button(
         label="Load selected electrodes (whole datafile; can take minutes)"
     )
-    load_button
+    mo.vstack([
+        load_button,
+    ])
     return (load_button,)
 
 
@@ -271,8 +283,8 @@ def _(electrode_table, load_button, n_samples, raw_folder):
 @app.cell(hide_code=True)
 def _(n_samples, sample_rate, selected_electrodes):
     focus_dropdown = mo.ui.dropdown(
-        options={str(electrode): electrode for electrode in selected_electrodes},
-        value=str(selected_electrodes[0]),
+        options=selected_electrodes,
+        value=selected_electrodes[0],
         label="Focus electrode",
     )
     trace_start = mo.ui.number(
@@ -282,9 +294,13 @@ def _(n_samples, sample_rate, selected_electrodes):
     trace_window = mo.ui.number(
         start=1, stop=10_000, step=1, value=150, label="Trace window (ms)",
     )
-    mo.hstack(
-        [focus_dropdown, trace_start, trace_window], align="center", justify="center"
-    )
+
+    mo.hstack([
+        focus_dropdown,
+        trace_start,
+        trace_window,
+    ], align="center", justify="center")
+
     return focus_dropdown, trace_start, trace_window
 
 
@@ -318,6 +334,7 @@ def _(
         detections_by_cutoff[_cutoff] = detect_crossings(
             _filtered, THRESHOLD_K, _dead_time_samples
         )
+
     return (
         detections_by_cutoff,
         filtered_by_cutoff,
@@ -354,6 +371,7 @@ def _(
     _fig, _axes = plt.subplots(
         1 + len(filtered_by_cutoff), 1, sharex=True,
         figsize=(14, 3 * (1 + len(filtered_by_cutoff))),
+        layout='constrained',
     )
     _axes[0].plot(_time_s, _raw - _raw.mean(), color="0.3", linewidth=0.6)
     _axes[0].set_ylabel("ADC")
@@ -383,7 +401,6 @@ def _(
     _axes[1].legend(loc="lower right")
     _axes[-1].set_xlabel("time (s)")
     _fig.suptitle(f"{experiment} {datafile}, electrode {focus_electrode}: traces")
-    _fig.tight_layout()
 
     mo.vstack([
         _fig,
@@ -410,7 +427,12 @@ def _(
     _frequencies, _power = signal.welch(
         _segment, fs=sample_rate, nperseg=int(PSD_SEGMENT_S * sample_rate)
     )
-    _fig, (_ax_psd, _ax_response) = plt.subplots(1, 2, figsize=(14, 4))
+    _fig, (_ax_psd, _ax_response) = plt.subplots(
+        nrows=1,
+        ncols=2,
+        figsize=(14, 4),
+        layout='constrained',
+    )
     _ax_psd.loglog(_frequencies[1:], _power[1:], color="0.3", linewidth=0.8)
     _ax_psd.set_xlabel("frequency (Hz)")
     _ax_psd.set_ylabel("PSD (ADC$^2$/Hz)")
@@ -437,8 +459,10 @@ def _(
     )
     _ax_response.legend(title="cutoff")
     _fig.suptitle(f"electrode {focus_electrode}: noise spectrum and filters")
-    _fig.tight_layout()
-    _fig
+
+    mo.vstack([
+        _fig,
+    ])
     return
 
 
@@ -457,22 +481,29 @@ def _(
         None in (KDE_BANDWIDTHS_SIGMA, REFERENCE_ALIGN_MS),
         mo.md("Set KDE_BANDWIDTHS_SIGMA, REFERENCE_ALIGN_MS."),
     )
+
     _align_samples = round(REFERENCE_ALIGN_MS * sample_rate / 1000)
     _reference_units = [("lighthouse", u) for u in focus_lighthouse_units] + [
         ("kilosort", u) for u in focus_kilosort_units
     ]
     _n_cutoffs = len(filtered_by_cutoff)
+
+    # Stacked layout: one (histogram, rug) pair per cutoff, top to bottom.
+    _rug_height = max(1, len(_reference_units)) * 0.3
     _fig, _axes = plt.subplots(
-        2, _n_cutoffs, sharex="col", squeeze=False,
-        figsize=(6 * _n_cutoffs, 6),
-        gridspec_kw={"height_ratios": [4, max(1, len(_reference_units)) * 0.3]},
+        2 * _n_cutoffs, 1, squeeze=False,
+        figsize=(12, (8 + _rug_height) * _n_cutoffs),
+        gridspec_kw={"height_ratios": [4, _rug_height] * _n_cutoffs},
+        layout='constrained',
     )
-    for _column, (_cutoff, _filtered) in enumerate(filtered_by_cutoff.items()):
+
+    for _position, (_cutoff, _filtered) in enumerate(filtered_by_cutoff.items()):
         _times, _amplitudes, _noise_sigma = detections_by_cutoff[_cutoff]
-        _ax_hist, _ax_rug = _axes[0, _column], _axes[1, _column]
+        _ax_hist = _axes[2 * _position, 0]
+        _ax_rug = _axes[2 * _position + 1, 0]
+        _ax_rug.sharex(_ax_hist)
+
         _grid = np.linspace(_amplitudes.min(), _amplitudes.max(), 1000)
-        # Display-only binning: 200 bins over the crossing range.
-        _ax_hist.hist(_amplitudes, bins=200, density=True, color="0.8")
         _curves = {
             "scott": gaussian_kde(_amplitudes, bw_method="scott")(_grid),
             "silverman": gaussian_kde(_amplitudes, bw_method="silverman")(_grid),
@@ -484,35 +515,41 @@ def _(
             _curves[f"{_width} σ"] = gaussian_kde(_amplitudes, bw_method=_factor)(
                 _grid
             )
+
+        # Display-only binning: 200 bins over the crossing range.
+        _ax_hist.hist(_amplitudes, bins=200, density=True, color="0.8")
         for _index, (_name, _density) in enumerate(_curves.items()):
             _ax_hist.plot(_grid, _density, color=SERIES_COLORS[_index],
                           linewidth=1.2, label=_name)
+
         _ax_hist.set_yscale("log")
+        _ax_hist.set_ylabel("density (log)")
         _ax_hist.set_title(
             f"High-pass {_cutoff} Hz\n{len(_times):,} crossings, "
             f"σ = {_noise_sigma:.1f} ADC",
             loc="left",
         )
         _ax_hist.legend(title="KDE bandwidth")
+
         for _row, (_source, _unit) in enumerate(_reference_units):
             _unit_amplitudes = reference_amplitudes(
                 _filtered, _unit["spike_times"], _align_samples
             )
             _ax_rug.vlines(_unit_amplitudes, _row - 0.4, _row + 0.4,
                            color=SOURCE_COLORS[_source], alpha=0.3, linewidth=0.5)
+
         _ax_rug.set_yticks(range(len(_reference_units)))
         _ax_rug.set_yticklabels(
             [f"{s[:2].upper()} {u['unit_id']}" for s, u in _reference_units],
             fontsize=10,
         )
         _ax_rug.set_xlabel("crossing amplitude (ADC, depth of negative peak)")
-    _axes[0, 0].set_ylabel("density (log)")
-    _axes[1, 0].set_ylabel("reference\nunits", fontsize=11)
+        _ax_rug.set_ylabel("reference\nunits", fontsize=11)
+
     _fig.suptitle(
         f"electrode {focus_electrode}: amplitude distributions per cutoff "
         "(rugs: LH = lighthouse, KS = kilosort spike amplitudes)"
     )
-    _fig.tight_layout()
 
     mo.vstack([
         _fig
@@ -553,8 +590,10 @@ def _(
             continue
         _lower_peak = min(_density_norm[_left[-1]], _density_norm[_right[0]])
         _dip_ratios.append(_density_norm[_valley] / _lower_peak)
-    _fig, _ax = plt.subplots(figsize=(10, 4))
+
+    _fig, _ax = plt.subplots(figsize=(10, 6), layout='constrained')
     _ax.plot(_grid, _density_norm, color="0.3", linewidth=1.0)
+
     for _valley, _ratio in zip(_valleys, _dip_ratios):
         _accepted = _ratio < OLD_BOUNDARY_CUTOFF
         _ax.axvline(_grid[_valley], color="0.2" if _accepted else "0.7",
@@ -578,15 +617,18 @@ def _(
         loc="left",
     )
     _ax.legend(handles=[
-        plt.Line2D([], [], color="0.2", label=f"valley, dip < {OLD_BOUNDARY_CUTOFF}"),
-        plt.Line2D([], [], color="0.7", linestyle=":", label="valley, rejected"),
-        plt.Line2D([], [], color=SOURCE_COLORS["lighthouse"],
-                   label="lighthouse unit median"),
-        plt.Line2D([], [], color=SOURCE_COLORS["kilosort"],
-                   label="kilosort unit median"),
+        Line2D([], [], color="0.2",
+               label=f"valley, dip < {OLD_BOUNDARY_CUTOFF}"),
+        Line2D([], [], color="0.7", linestyle=":", label="valley, rejected"),
+        Line2D([], [], color=SOURCE_COLORS["lighthouse"],
+               label="lighthouse unit median"),
+        Line2D([], [], color=SOURCE_COLORS["kilosort"],
+               label="kilosort unit median"),
     ], loc="upper right")
-    _fig.tight_layout()
-    _fig
+
+    mo.vstack([
+        _fig,
+    ])
     return
 
 
@@ -637,7 +679,10 @@ def _(
                     ),
                 }
             )
-    mo.ui.table(_rows, selection=None)
+
+    mo.vstack([
+        mo.ui.table(_rows, selection=None),
+    ])
     return
 
 
