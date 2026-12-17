@@ -109,15 +109,18 @@ def sparse_xcorr_dedup(
         lower_indices = np.searchsorted(longer, lower_edge, side='left')
         upper_indices = np.searchsorted(longer, upper_edge, side='right')
 
-        diffs = []
 
+        diffs = []
+        # Define diffs REALATIVE to target spike. A single partner will append
+        # a single lag value, multiple partners will append multiple lag values
         for spike, upper, lower in zip(shorter, upper_indices, lower_indices):
             diffs.append(longer[lower:upper]-spike)
 
-        # diffs in REALATIVE time
+        # Concatenate all partner lags together into a single array that is
+        # n_partners long
         diffs = np.concatenate(diffs)
 
-        # Max relative diff
+        # Maximum possible relative diff
         max_diff = lag_samples+window_samples
 
         # Use bincount instead of np.histogram ... if using histogram define

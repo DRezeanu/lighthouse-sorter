@@ -20,20 +20,20 @@
     },
     {
       "id": "MJUe",
-      "code_hash": "9cc968c17263e46efe88f0fbe1047213",
+      "code_hash": "5af831551d4e291e5589020bbabadd25",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/html": "<div style='display: flex;flex: 1;flex-direction: column;justify-content: flex-start;align-items: normal;flex-wrap: nowrap;gap: 0.5rem'><span class=\"markdown prose dark:prose-invert contents\"><h1 id=\"do-the-spikes-share-a-delay\">Do the spikes share a delay?</h1>\n<span class=\"paragraph\">Follow one pair from a timestamp to a histogram bin, then see how that\nbin contributes to several lags. Start with <strong>Small jitter</strong> and move\nthrough the four views. Each train has 32 synthetic spikes at 20 kHz\n(20 samples per ms).</span></span><marimo-ui-element object-id='MJUe-0' random-id='c7cb05bb-9ecd-7433-0986-befebdefb4b5'><marimo-radio data-initial-value='&quot;1 \u00b7 Spikes&quot;' data-label='null' data-options='&#91;&quot;1 \u00b7 Spikes&quot;,&quot;2 \u00b7 Differences&quot;,&quot;3 \u00b7 Sliding sum&quot;,&quot;4 \u00b7 Scores&quot;&#93;' data-inline='true' data-disabled='false'></marimo-radio></marimo-ui-element><marimo-ui-element object-id='MJUe-1' random-id='e9357b29-5ab6-8118-6a35-fa8014ab045d'><marimo-dropdown data-initial-value='&#91;&quot;Small jitter&quot;&#93;' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003ePartner train&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-options='&#91;&quot;Fixed delay&quot;,&quot;Small jitter&quot;,&quot;Scattered delays&quot;,&quot;Two partners&quot;&#93;' data-allow-select-none='false' data-searchable='false' data-full-width='false' data-disabled='false'></marimo-dropdown></marimo-ui-element></div>"
+            "text/html": "<div style='display: flex;flex: 1;flex-direction: column;justify-content: flex-start;align-items: normal;flex-wrap: nowrap;gap: 0.5rem'><span class=\"markdown prose dark:prose-invert contents\"><h1 id=\"do-the-spikes-share-a-delay\">Do the spikes share a delay?</h1>\n<span class=\"paragraph\">Follow one pair from a timestamp to a histogram bin, then see how that\nbin contributes to several lags. Start with <strong>Small jitter</strong> and move\nthrough the four views. Each train has 32 synthetic spikes at 20 kHz\n(20 samples per ms).</span></span><marimo-ui-element object-id='MJUe-0' random-id='69dd5e4d-e572-aba5-9db9-9d9ce6167d58'><marimo-radio data-initial-value='&quot;1 \u00b7 Spikes&quot;' data-label='null' data-options='&#91;&quot;1 \u00b7 Spikes&quot;,&quot;2 \u00b7 Differences&quot;,&quot;3 \u00b7 Sliding sum&quot;,&quot;4 \u00b7 Scores&quot;&#93;' data-inline='true' data-disabled='false'></marimo-radio></marimo-ui-element><marimo-ui-element object-id='MJUe-1' random-id='c82932cc-69e1-6160-851c-002421245d5f'><marimo-dropdown data-initial-value='&#91;&quot;Small jitter&quot;&#93;' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003ePartner train&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-options='&#91;&quot;Fixed delay&quot;,&quot;Small jitter&quot;,&quot;Scattered delays&quot;,&quot;Two partners&quot;&#93;' data-allow-select-none='false' data-searchable='false' data-full-width='false' data-disabled='false'></marimo-dropdown></marimo-ui-element></div>"
           }
         }
       ],
       "console": []
     },
     {
-      "id": "vblA",
-      "code_hash": "5a1748bc91975f979a8ed0e430773203",
+      "id": "Hstk",
+      "code_hash": "6db59f8fa4de42e4f999043dae0f3b2e",
       "outputs": [
         {
           "type": "data",
@@ -46,7 +46,7 @@
     },
     {
       "id": "bkHC",
-      "code_hash": "af148032feccfb219964651cd15a829f",
+      "code_hash": "5a1748bc91975f979a8ed0e430773203",
       "outputs": [
         {
           "type": "data",
@@ -59,7 +59,7 @@
     },
     {
       "id": "lEQa",
-      "code_hash": "a27ab96cc870cb3627c89fbb4af5d509",
+      "code_hash": "af148032feccfb219964651cd15a829f",
       "outputs": [
         {
           "type": "data",
@@ -72,7 +72,7 @@
     },
     {
       "id": "PKri",
-      "code_hash": "313a1ad4ec31c98df9bcf24c5c6efccd",
+      "code_hash": "a27ab96cc870cb3627c89fbb4af5d509",
       "outputs": [
         {
           "type": "data",
@@ -85,7 +85,7 @@
     },
     {
       "id": "Xref",
-      "code_hash": "6c721f41637da33db2b12975c35852d4",
+      "code_hash": "313a1ad4ec31c98df9bcf24c5c6efccd",
       "outputs": [
         {
           "type": "data",
@@ -98,7 +98,7 @@
     },
     {
       "id": "SFPL",
-      "code_hash": "61b33f52c826764ded1df42c322d7230",
+      "code_hash": "8e3c467658fa42420479883f6fa56fac",
       "outputs": [
         {
           "type": "data",
@@ -111,13 +111,7 @@
     },
     {
       "id": "BYtC",
-      "code_hash": "5ab02f86964132157b93fd7b5141ca88",
-      "outputs": [],
-      "console": []
-    },
-    {
-      "id": "RGSE",
-      "code_hash": "5bbd57a75e9a6329151bea27918dbd7e",
+      "code_hash": "61b33f52c826764ded1df42c322d7230",
       "outputs": [
         {
           "type": "data",
@@ -126,6 +120,51 @@
           }
         }
       ],
+      "console": []
+    },
+    {
+      "id": "emfo",
+      "code_hash": "28c415ca5b778c35509b25837ce5e70e",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/plain": ""
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "RGSE",
+      "code_hash": "987d0a2d87471538f675b5088e52174a",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/plain": ""
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "vblA",
+      "code_hash": "e6dcc84ecc10b0f4b5f8b23291ebcf53",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/html": "<div style='display: flex;flex: 1;flex-direction: column;justify-content: flex-start;align-items: normal;flex-wrap: nowrap;gap: 0.5rem'><div style='display: flex;flex: 1;flex-direction: row;justify-content: flex-start;align-items: normal;flex-wrap: wrap;gap: 0.5rem'><marimo-ui-element object-id='MJUe-3' random-id='10dba311-7369-9a66-0d65-8ad2935d78fd'><marimo-slider data-initial-value='10' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003eLag (samples)&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-start='-40' data-stop='40' data-steps='&#91;&#93;' data-debounce='true' data-disabled='false' data-orientation='&quot;horizontal&quot;' data-show-value='true' data-include-input='false' data-full-width='false'></marimo-slider></marimo-ui-element><marimo-ui-element object-id='MJUe-4' random-id='a2dd3c16-91a5-3a7f-e38c-9e1a788c549c'><marimo-slider data-initial-value='2' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003eHalf-window (samples)&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-start='0' data-stop='12' data-steps='&#91;&#93;' data-debounce='true' data-disabled='false' data-orientation='&quot;horizontal&quot;' data-show-value='true' data-include-input='false' data-full-width='false'></marimo-slider></marimo-ui-element></div></div>"
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "Kclp",
+      "code_hash": "56da3219f55c272cbfb627e4886a7220",
+      "outputs": [],
       "console": []
     }
   ]

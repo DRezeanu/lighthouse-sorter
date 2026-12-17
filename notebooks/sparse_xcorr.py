@@ -35,6 +35,8 @@ def _(mo):
     tolerance = mo.ui.slider(
         0, 12, value=2, show_value=True, label="Half-window (samples)", debounce=True
     )
+    spike_controls = mo.hstack([inspect_spike], justify="start")
+    lag_controls = mo.hstack([lag, tolerance], justify="start", wrap=True)
 
     mo.vstack([
         mo.md("""
@@ -47,7 +49,13 @@ def _(mo):
         stage,
         example,
     ])
-    return example, inspect_spike, lag, stage, tolerance
+    return example, inspect_spike, lag, lag_controls, spike_controls, stage, tolerance
+
+
+@app.cell(hide_code=True)
+def _(stage):
+    view = int(stage.value[0])
+    return (view,)
 
 
 @app.cell(hide_code=True)
@@ -112,23 +120,21 @@ def _(coincidence_fraction, lags, longer, np, shorter, sliding_sum, window_sampl
 
 
 @app.cell(hide_code=True)
-def _(mo, stage):
+def _(mo):
     from io import BytesIO as _ImageBuffer
 
-    def panel(title, controls, explanation, figure, detail, arrays):
+    def panel(title, explanation, figure, detail, arrays):
         image = _ImageBuffer()
         figure.savefig(image, format="png", dpi=140)
         return mo.vstack([
             mo.md(f"## {title}"),
-            mo.hstack(controls, justify="start", wrap=True),
             mo.md(explanation),
             mo.image(image.getvalue(), width="100%", alt=title),
             mo.md(detail),
             mo.accordion({"Inspect the arrays": mo.md(f"```text\n{arrays}\n```")}),
         ])
 
-    view = int(stage.value[0])
-    return panel, view
+    return (panel,)
 
 
 @app.cell(hide_code=True)
@@ -151,6 +157,13 @@ def _(plt):
         return figure, axes
 
     return blue, make_plot, orange
+
+
+@app.cell(hide_code=True)
+def _(mo, spike_controls, view):
+    mo.stop(view > 2)
+    mo.vstack([spike_controls])
+    return
 
 
 @app.cell(hide_code=True)
@@ -242,7 +255,14 @@ def _(
             f"offsets\n{offsets}\nhistogram\n{histogram}"
         )
 
-    mo.vstack([panel(_title, [inspect_spike], _intro, _figure, _detail, _arrays)])
+    mo.vstack([panel(_title, _intro, _figure, _detail, _arrays)])
+    return
+
+
+@app.cell(hide_code=True)
+def _(lag_controls, mo, view):
+    mo.stop(view < 3)
+    mo.vstack([lag_controls])
     return
 
 
@@ -262,7 +282,6 @@ def _(
     reference_scores,
     shorter,
     sliding_sum,
-    tolerance,
     view,
     window_samples,
 ):
@@ -344,7 +363,7 @@ def _(
     for _axis in (_top, _bottom):
         _axis.set_xlim(offsets[0] - 1, offsets[-1] + 1)
 
-    mo.vstack([panel(_title, [lag, tolerance], _intro, _figure, _detail, _arrays)])
+    mo.vstack([panel(_title, _intro, _figure, _detail, _arrays)])
     return
 
 
