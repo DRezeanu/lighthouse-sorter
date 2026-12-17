@@ -1,0 +1,132 @@
+{
+  "version": "1",
+  "metadata": {
+    "marimo_version": "0.26.1",
+    "script_metadata_hash": null
+  },
+  "cells": [
+    {
+      "id": "Hbol",
+      "code_hash": "32ed9de045f5065dcb88b762e9fb6061",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/plain": ""
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "MJUe",
+      "code_hash": "9cc968c17263e46efe88f0fbe1047213",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/html": "<div style='display: flex;flex: 1;flex-direction: column;justify-content: flex-start;align-items: normal;flex-wrap: nowrap;gap: 0.5rem'><span class=\"markdown prose dark:prose-invert contents\"><h1 id=\"do-the-spikes-share-a-delay\">Do the spikes share a delay?</h1>\n<span class=\"paragraph\">Follow one pair from a timestamp to a histogram bin, then see how that\nbin contributes to several lags. Start with <strong>Small jitter</strong> and move\nthrough the four views. Each train has 32 synthetic spikes at 20 kHz\n(20 samples per ms).</span></span><marimo-ui-element object-id='MJUe-0' random-id='c7cb05bb-9ecd-7433-0986-befebdefb4b5'><marimo-radio data-initial-value='&quot;1 \u00b7 Spikes&quot;' data-label='null' data-options='&#91;&quot;1 \u00b7 Spikes&quot;,&quot;2 \u00b7 Differences&quot;,&quot;3 \u00b7 Sliding sum&quot;,&quot;4 \u00b7 Scores&quot;&#93;' data-inline='true' data-disabled='false'></marimo-radio></marimo-ui-element><marimo-ui-element object-id='MJUe-1' random-id='e9357b29-5ab6-8118-6a35-fa8014ab045d'><marimo-dropdown data-initial-value='&#91;&quot;Small jitter&quot;&#93;' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003ePartner train&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-options='&#91;&quot;Fixed delay&quot;,&quot;Small jitter&quot;,&quot;Scattered delays&quot;,&quot;Two partners&quot;&#93;' data-allow-select-none='false' data-searchable='false' data-full-width='false' data-disabled='false'></marimo-dropdown></marimo-ui-element></div>"
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "vblA",
+      "code_hash": "5a1748bc91975f979a8ed0e430773203",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/plain": ""
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "bkHC",
+      "code_hash": "af148032feccfb219964651cd15a829f",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/plain": ""
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "lEQa",
+      "code_hash": "a27ab96cc870cb3627c89fbb4af5d509",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/plain": ""
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "PKri",
+      "code_hash": "313a1ad4ec31c98df9bcf24c5c6efccd",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/plain": ""
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "Xref",
+      "code_hash": "6c721f41637da33db2b12975c35852d4",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/plain": ""
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "SFPL",
+      "code_hash": "61b33f52c826764ded1df42c322d7230",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/plain": ""
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "BYtC",
+      "code_hash": "5ab02f86964132157b93fd7b5141ca88",
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "RGSE",
+      "code_hash": "5bbd57a75e9a6329151bea27918dbd7e",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/plain": ""
+          }
+        }
+      ],
+      "console": []
+    }
+  ]
+}
