@@ -76,14 +76,90 @@ def get_lighthouse_units(
     return units
 
 
-def deduplicate_clusters(
+def sparse_xcorr_dedup(
     detected_units: list[LighthouseUnit],
     sample_rate: int,
-    window_ms: float = 2,
-    duplicate_cutoff: float = 0.2,
-):
+    window_ms: float = 0.4,
+    lag_ms: float = 2,
+    duplicate_cutoff = 0.2,
+) -> list[LighthouseUnit]:
 
-    window_samples = window_ms * 1e-3 * sample_rate
+    window_samples = int(window_ms * 1e-3 * sample_rate)
+    lag_samples = int(lag_ms * 1e-3 * sample_rate)
+
+    excluded = []
+    for u1, u2 in combinations(detected_units, 2):
+        spikes_1 = u1.spike_times
+        spikes_2 = u2.spike_times
+
+        mean_amp_1 = np.mean(u1.spike_amplitudes)
+        mean_amp_2 = np.mean(u2.spike_amplitudes)
+
+        if len(spikes_1) > len(spikes_2):
+            shorter = spikes_2
+            longer = spikes_1
+        else:
+            shorter = spikes_1
+            longer = spikes_2
+
+
+        lower_edge = shorter - (lag_samples + window_samples)
+        upper_edge = shorter + (lag_samples + window_samples)
+
+        lower_indices = np.searchsorted(longer, lower_edge, side='left')
+        upper_indices = np.searchsorted(longer, upper_edge, side='right')
+
+        diffs = []
+
+        for spike, upper, lower in zip(shorter, upper_indices, lower_indices):
+            diffs.append(longer[lower:upper]-spike)
+
+        # diffs in REALATIVE time
+        diffs = np.concatenate(diffs)
+
+        # Max relative diff
+        max_diff = lag_samples+window_samples
+
+        # Use bincount instead of np.histogram ... if using histogram define
+        # bin edges as np.arange(-max_diff-0.5, max_diff+1.5) so every value
+        # sits in the middle of a bin.
+
+        # index 0 = -max_diff lag | index max_diff = zero lag | index -1 = 2*max_diff
+        histogram = np.bincount(
+            diffs + max_diff,
+            minlength=2 * max_diff + 1
+        )
+
+        # Do hisogram sliding sum using convolution with an array of ones...
+        # What array length of ones and conv mode will give me 2*lag_samples+1 outputs?
+        sliding_sum = np.convolve(
+            histogram,
+            np.ones((2* window_samples +1,)),
+            mode='valid'
+        )
+
+        max_corr = np.max(sliding_sum) / len(shorter)
+
+        if max_corr > duplicate_cutoff:
+            if mean_amp_1 > mean_amp_2:
+                excluded.append(u2)
+            else:
+                excluded.append(u1)
+
+    return excluded
+
+
+def searchsorted_dedup(
+    detected_units: list[LighthouseUnit],
+    sample_rate: int,
+    window_ms: float = 0.4,
+    lag_ms: float = 2,
+    duplicate_cutoff: float = 0.2,
+) -> list[LighthouseUnit]:
+
+    window_samples = int(window_ms * 1e-3 * sample_rate)
+    lag_samples = int(lag_ms * 1e-3 * sample_rate)
+
     excluded = []
     for u1, u2 in combinations(detected_units, 2):
 
@@ -99,23 +175,43 @@ def deduplicate_clusters(
             shorter = spikes_1
             longer = spikes_2
 
-        lower_edge = shorter - window_samples
-        upper_edge = shorter + window_samples
+        matches = []
+        for lag in np.arange(-lag_samples, lag_samples+1):
+            match_percentage = _coincidence_fraction(
+                shorter_train=shorter,
+                longer_train=longer,
+                window_samples=window_samples,
+                lag_samples=int(lag),
+            )
+            matches.append(match_percentage)
 
-        lower_indices = np.searchsorted(longer, lower_edge, side = 'left')
-        upper_indices = np.searchsorted(longer, upper_edge, side = 'right')
-
-        counts = upper_indices - lower_indices
-
-        match_percentage = np.mean(counts > 0)
-
-
-        if match_percentage > duplicate_cutoff:
+        if np.max(matches) > duplicate_cutoff:
             if mean_amp_1 > mean_amp_2:
                 excluded.append(u2)
             else:
                 excluded.append(u1)
 
+    return excluded
+
+
+def _coincidence_fraction(
+    shorter_train: np.ndarray,
+    longer_train: np.ndarray,
+    window_samples: int,
+    lag_samples: int,
+):
+
+    lower_edge = shorter_train + (lag_samples-window_samples)
+    upper_edge = shorter_train + (lag_samples+window_samples) 
+
+    lower_indices = np.searchsorted(longer_train, lower_edge, side = 'left')
+    upper_indices = np.searchsorted(longer_train, upper_edge, side = 'right')
+
+    counts = upper_indices - lower_indices
+
+    match_percentage = np.mean(counts > 0)
+
+    return match_percentage
 
 
 def _compute_valley_ratios(
