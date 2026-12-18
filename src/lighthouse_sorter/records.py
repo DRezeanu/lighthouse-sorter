@@ -25,5 +25,4 @@ class LighthouseUnit:
     electrode_id: int
     spike_times: np.ndarray
     spike_amplitudes: np.ndarray
-
-
+    duplicate_of: int | None = None

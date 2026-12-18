@@ -76,52 +76,73 @@ def get_lighthouse_units(
     return units
 
 
-def sparse_xcorr_dedup(
+def deduplicate_clusters(
     detected_units: list[LighthouseUnit],
     sample_rate: int,
-    window_ms: float = 0.4,
+    jitter_ms: float = 0.4,
     lag_ms: float = 2,
-    duplicate_cutoff = 0.2,
+    duplicate_cutoff: float = 0.2,
 ) -> list[LighthouseUnit]:
+    """Mark duplicates in place and return each excluded unit once.
 
-    window_samples = int(window_ms * 1e-3 * sample_rate)
+    Search lags from -lag_ms to +lag_ms with jitter_ms on either side.
+    Jitter must be less than half the detection dead time. Each duplicate
+    points to its largest-amplitude direct match, which may itself be excluded.
+    """
+    jitter_samples = int(jitter_ms * 1e-3 * sample_rate)
     lag_samples = int(lag_ms * 1e-3 * sample_rate)
 
-    excluded = []
-    for u1, u2 in combinations(detected_units, 2):
-        spikes_1 = u1.spike_times
-        spikes_2 = u2.spike_times
+    mean_amplitudes = {}
+    for unit in detected_units:
+        unit.duplicate_of = None
+        mean_amplitudes[unit.unit_id] = np.mean(unit.spike_amplitudes)
 
-        mean_amp_1 = np.mean(u1.spike_amplitudes)
-        mean_amp_2 = np.mean(u2.spike_amplitudes)
+    for first, second in combinations(detected_units, 2):
+        shorter, longer = first.spike_times, second.spike_times
+        if len(shorter) > len(longer):
+            shorter, longer = longer, shorter
 
-        if len(spikes_1) > len(spikes_2):
-            shorter = spikes_2
-            longer = spikes_1
-        else:
-            shorter = spikes_1
-            longer = spikes_2
-
-
-        lower_edge = shorter - (lag_samples + window_samples)
-        upper_edge = shorter + (lag_samples + window_samples)
+        lower_edge = shorter - (lag_samples + jitter_samples)
+        upper_edge = shorter + (lag_samples + jitter_samples)
 
         lower_indices = np.searchsorted(longer, lower_edge, side='left')
         upper_indices = np.searchsorted(longer, upper_edge, side='right')
 
+        # Number of partners is upper - lower indices from search sorted (makes sense)
+        n_partners = upper_indices - lower_indices
 
-        diffs = []
-        # Define diffs REALATIVE to target spike. A single partner will append
-        # a single lag value, multiple partners will append multiple lag values
-        for spike, upper, lower in zip(shorter, upper_indices, lower_indices):
-            diffs.append(longer[lower:upper]-spike)
+        # Cumsum gives you where each partner 'group' ends. If 0 partners, no group.
+        group_ends = np.cumsum(n_partners)
 
-        # Concatenate all partner lags together into a single array that is
-        # n_partners long
-        diffs = np.concatenate(diffs)
+        # subtract off n_partners from each individual end and you get where each
+        # partner group starts
+        group_starts = group_ends - n_partners
+
+        # repeat the starts by n_partners, so you assign every element the index of the
+        # starting position of its group
+        repeated_starts = np.repeat(group_starts, n_partners)
+
+        # repeat lower indices to get the starting position of each partner within
+        # the longer array... if two partners start at index 3, you need two copies of
+        # 3, etc.
+        repeated_lower = np.repeat(lower_indices, n_partners)
+
+        # Create a range that gives the absolute position of each partner (basic range
+        # from 0 to total number of partners
+        absolute_position = np.arange(np.sum(n_partners))
+
+        # subtract the repeated starts array from absolute positions to get a
+        # within-group count (i.e. first index of a group = 0, second is 1,
+        # third is 2, etc... resets for each group), then add that within-group counter
+        # to each value. This means the first partner of a group stays unchanged,
+        # the second partner has one added, the third has 2, etc.
+        partner_indices = repeated_lower + (absolute_position - repeated_starts)
+
+        # Subtract reference spike times from partner spike times to get relative offsets
+        diffs = longer[partner_indices] - np.repeat(shorter, n_partners)
 
         # Maximum possible relative diff
-        max_diff = lag_samples+window_samples
+        max_diff = lag_samples + jitter_samples
 
         # Use bincount instead of np.histogram ... if using histogram define
         # bin edges as np.arange(-max_diff-0.5, max_diff+1.5) so every value
@@ -133,68 +154,27 @@ def sparse_xcorr_dedup(
             minlength=2 * max_diff + 1
         )
 
-        # Do hisogram sliding sum using convolution with an array of ones...
-        # What array length of ones and conv mode will give me 2*lag_samples+1 outputs?
+        # One full jitter window per candidate lag, including both endpoints.
         sliding_sum = np.convolve(
             histogram,
-            np.ones((2* window_samples +1,)),
+            np.ones(2 * jitter_samples + 1),
             mode='valid'
         )
 
         max_corr = np.max(sliding_sum) / len(shorter)
-
         if max_corr > duplicate_cutoff:
-            if mean_amp_1 > mean_amp_2:
-                excluded.append(u2)
+            if mean_amplitudes[first.unit_id] > mean_amplitudes[second.unit_id]:
+                winner, duplicate = first, second
             else:
-                excluded.append(u1)
+                winner, duplicate = second, first
 
-    return excluded
+            previous = duplicate.duplicate_of
+            if previous is None or (
+                mean_amplitudes[winner.unit_id] > mean_amplitudes[previous]
+            ):
+                duplicate.duplicate_of = winner.unit_id
 
-
-def searchsorted_dedup(
-    detected_units: list[LighthouseUnit],
-    sample_rate: int,
-    window_ms: float = 0.4,
-    lag_ms: float = 2,
-    duplicate_cutoff: float = 0.2,
-) -> list[LighthouseUnit]:
-
-    window_samples = int(window_ms * 1e-3 * sample_rate)
-    lag_samples = int(lag_ms * 1e-3 * sample_rate)
-
-    excluded = []
-    for u1, u2 in combinations(detected_units, 2):
-
-        spikes_1 = u1.spike_times
-        spikes_2 = u2.spike_times
-        mean_amp_1 = np.mean(u1.spike_amplitudes)
-        mean_amp_2 = np.mean(u2.spike_amplitudes)
-
-        if len(spikes_1) > len(spikes_2):
-            shorter = spikes_2
-            longer = spikes_1
-        else:
-            shorter = spikes_1
-            longer = spikes_2
-
-        matches = []
-        for lag in np.arange(-lag_samples, lag_samples+1):
-            match_percentage = _coincidence_fraction(
-                shorter_train=shorter,
-                longer_train=longer,
-                window_samples=window_samples,
-                lag_samples=int(lag),
-            )
-            matches.append(match_percentage)
-
-        if np.max(matches) > duplicate_cutoff:
-            if mean_amp_1 > mean_amp_2:
-                excluded.append(u2)
-            else:
-                excluded.append(u1)
-
-    return excluded
+    return [unit for unit in detected_units if unit.duplicate_of is not None]
 
 
 def _coincidence_fraction(
