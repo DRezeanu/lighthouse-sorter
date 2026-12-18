@@ -19,12 +19,10 @@ def test_sparse_matches_repeated_searchsorted():
         )
         units = [make_unit(1, times, 2), make_unit(0, partner, 5)]
         for cutoff in (0.2, reference, np.nextafter(reference, -np.inf)):
-            excluded = deduplicate_clusters(
+            deduplicate_clusters(
                 units, 20_000, jitter_ms=0.4, duplicate_cutoff=cutoff
             )
-            expected = [1] if reference > cutoff else []
-            assert [unit.unit_id for unit in excluded] == expected
-            assert units[0].duplicate_of == (0 if expected else None)
+            assert units[0].duplicate_of == (0 if reference > cutoff else None)
             assert units[1].duplicate_of is None
 
 
@@ -35,9 +33,8 @@ def test_strongest_direct_match_and_rerun():
         make_unit(7, times + 10, 5),
         make_unit(9, times + 20, 3),
     ]
-    excluded = deduplicate_clusters(units, 20_000)
-    assert [unit.unit_id for unit in excluded] == [4, 9]
+    deduplicate_clusters(units, 20_000)
     assert [unit.duplicate_of for unit in units] == [7, None, 7]
 
-    assert deduplicate_clusters(units, 20_000, lag_ms=0) == []
+    deduplicate_clusters(units, 20_000, lag_ms=0)
     assert all(unit.duplicate_of is None for unit in units)

@@ -1,5 +1,43 @@
+import json
 from dataclasses import dataclass
+from pathlib import Path
+
 import numpy as np
+
+
+@dataclass(slots=True, frozen=True)
+class SortParams:
+    """Reusable sorting settings, independent of the recording and output paths.
+
+    Frequencies are in Hz and times are in ms. Jitter is the half-width of
+    the coincidence window around each candidate lag.
+    """
+
+    # detection.py
+    high_pass_hz: float = 250.0
+    filter_order: int = 2
+    subtract_mean: bool = False
+    dead_time_ms: float = 1.0
+    threshold_multiplier: float = 3.0
+
+    # cluster.py
+    kde_grid_pts: int = 1000
+    valley_ratio_cutoff: float = 0.25
+    jitter_ms: float = 0.4
+    lag_ms: float = 2.0
+    duplicate_cutoff: float = 0.2
+
+    def __post_init__(self) -> None:
+        if self.jitter_ms >= self.dead_time_ms / 2:
+            raise ValueError("jitter_ms must be less than half of dead_time_ms.")
+
+    @classmethod
+    def from_json(cls, path: str | Path) -> "SortParams":
+        """Load the sorting section of a run record, ignoring recording metadata."""
+        with Path(path).open(encoding="utf-8") as file:
+            record = json.load(file)
+        return cls(**record["sorting"])
+
 
 @dataclass
 class AmplitudeDensity:

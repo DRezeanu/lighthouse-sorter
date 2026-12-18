@@ -12,7 +12,7 @@ def highpass_filter(
     sample_rate: int,
     high_pass_hz: float = 250,
     order: int = 2,
-    subtract_mean: bool = True
+    subtract_mean: bool = False
 ) -> np.ndarray:
 
     sos = butter(

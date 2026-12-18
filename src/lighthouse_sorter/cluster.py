@@ -82,8 +82,8 @@ def deduplicate_clusters(
     jitter_ms: float = 0.4,
     lag_ms: float = 2,
     duplicate_cutoff: float = 0.2,
-) -> list[LighthouseUnit]:
-    """Mark duplicates in place and return each excluded unit once.
+) -> None:
+    """Mark duplicates in place by filling in the 'duplicate_of' field in LighthouseUnit
 
     Search lags from -lag_ms to +lag_ms with jitter_ms on either side.
     Jitter must be less than half the detection dead time. Each duplicate
@@ -173,8 +173,6 @@ def deduplicate_clusters(
                 mean_amplitudes[winner.unit_id] > mean_amplitudes[previous]
             ):
                 duplicate.duplicate_of = winner.unit_id
-
-    return [unit for unit in detected_units if unit.duplicate_of is not None]
 
 
 def _coincidence_fraction(
