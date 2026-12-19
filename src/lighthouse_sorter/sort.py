@@ -4,6 +4,7 @@ from typing import Literal
 import numpy as np
 from numpy.typing import DTypeLike
 from psutil import virtual_memory
+from tqdm.auto import tqdm
 
 from lighthouse_sorter.recording import MEARecording
 from lighthouse_sorter.records import SortParams
@@ -29,11 +30,14 @@ def run_lighthouse(
     segment_starts: tuple[int, ...] = (0,),
     dtype: DTypeLike = np.int16,
     memory_fraction: float = 0.5,
+    show_progress: bool = True,
 ) -> None:
     """Sort a recording using one set of parameters across all electrode chunks.
 
     Pass one dataset name per recording segment. Channels are zero-based.
     Binary input also requires sample_rate (Hz), n_channels and electrode_coordinates.
+
+    Pass show_progress=False to hide the electrode processing progress bar.
 
     Omit params or pass None for the defaults defined by SortParams. To customize
     detection or reuse the sorting settings from an earlier run::
@@ -82,36 +86,46 @@ def run_lighthouse(
     )
 
     electrode_data = []
-    for start in range(0, len(channels), channels_per_chunk):
-        chunk_channels = channels[start:start+channels_per_chunk]
-        raw_data = recording.get_data(
-            channels=chunk_channels,
-        )
+    with tqdm(
+        total=len(channels),
+        unit="electrode",
+        disable=not show_progress,
+    ) as progress:
+        for start in range(0, len(channels), channels_per_chunk):
+            chunk_channels = channels[start:start+channels_per_chunk]
+            progress.set_description("Reading data")
+            raw_data = recording.get_data(
+                channels=chunk_channels,
+            )
 
-        filtered = highpass_filter(
-            raw_data,
-            sample_rate=recording.sample_rate,
-            high_pass_hz=params.high_pass_hz,
-            order=params.filter_order,
-            subtract_mean=params.subtract_mean,
-        )
+            progress.set_description("Filtering")
+            filtered = highpass_filter(
+                raw_data,
+                sample_rate=recording.sample_rate,
+                high_pass_hz=params.high_pass_hz,
+                order=params.filter_order,
+                subtract_mean=params.subtract_mean,
+            )
 
-        e_data = detect_peaks(
-            data_array=filtered,
-            electrode_ids=recording.electrode_ids[chunk_channels],
-            sample_rate=recording.sample_rate,
-            dead_time_ms=params.dead_time_ms,
-            threshold_multiplier=params.threshold_multiplier,
-        )
+            progress.set_description("Detecting peaks")
+            e_data = detect_peaks(
+                data_array=filtered,
+                electrode_ids=recording.electrode_ids[chunk_channels],
+                sample_rate=recording.sample_rate,
+                dead_time_ms=params.dead_time_ms,
+                threshold_multiplier=params.threshold_multiplier,
+            )
 
-        get_electrode_density(
-            electrode_data=e_data,
-            kde_grid_pts=params.kde_grid_pts,
-        )
+            progress.set_description("Estimating densities")
+            get_electrode_density(
+                electrode_data=e_data,
+                kde_grid_pts=params.kde_grid_pts,
+            )
 
-        electrode_data += e_data
+            electrode_data += e_data
 
-        del raw_data, filtered
+            del raw_data, filtered
+            progress.update(len(chunk_channels))
 
     units = get_lighthouse_units(
         electrode_data=electrode_data,
