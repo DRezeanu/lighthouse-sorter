@@ -1,3 +1,4 @@
+from itertools import pairwise
 from pathlib import Path
 import numbers
 
@@ -25,8 +26,17 @@ class MEARecording:
         self.reader = reader
         self.sample_rate = sample_rate
         self.n_samples = n_samples
-        self.segment_starts = segment_starts
         self.dtype = dtype
+
+        if not segment_starts or segment_starts[0] != 0:
+            raise ValueError('The first segment must start at sample zero.')
+
+        boundaries = (*segment_starts, n_samples)
+        if any(start >= stop for start, stop in pairwise(boundaries)):
+            raise ValueError(
+                'Segment starts must be strictly increasing and less than n_samples.'
+            )
+        self.segment_starts = segment_starts
 
         if electrode_coordinates.shape != (self.n_electrodes, 2):
             raise ValueError(

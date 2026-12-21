@@ -38,6 +38,21 @@ class SortParams:
             record = json.load(file)
         return cls(**record["sorting"])
 
+@dataclass(slots=True, frozen=True)
+class SpikeData:
+    spike_times: np.ndarray
+    spike_clusters: np.ndarray
+    spike_amplitudes: np.ndarray
+
+    def for_segment(self, start: int, stop: int) -> "SpikeData":
+        start_idx = np.searchsorted(self.spike_times, start)
+        stop_idx = np.searchsorted(self.spike_times, stop)
+
+        return SpikeData(
+            spike_times=self.spike_times[start_idx:stop_idx] - start,
+            spike_clusters=self.spike_clusters[start_idx:stop_idx],
+            spike_amplitudes=self.spike_amplitudes[start_idx:stop_idx],
+        )
 
 @dataclass
 class AmplitudeDensity:

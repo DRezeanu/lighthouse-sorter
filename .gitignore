@@ -5,6 +5,7 @@ dist/
 .pytest_cache/
 .ruff_cache/
 *.egg-info/
+.nvimlog
 # never commit data or sorter output
 *.bin
 *.npy

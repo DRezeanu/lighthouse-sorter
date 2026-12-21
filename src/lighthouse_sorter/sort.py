@@ -9,6 +9,7 @@ from tqdm.auto import tqdm
 from lighthouse_sorter.recording import MEARecording
 from lighthouse_sorter.records import SortParams
 from lighthouse_sorter.detection import highpass_filter, detect_peaks
+from lighthouse_sorter.export import export_data, prepare_export
 from lighthouse_sorter.cluster import (
     get_electrode_density,
     get_lighthouse_units,
@@ -21,8 +22,10 @@ def run_lighthouse(
     chunk_name: str,
     dataset_names: list[str],
     raw_data_type: Literal['Litke', 'Binary'],
+    out_path: str | Path,
     channels: list[int] | None = None,
     *,
+    overwrite: bool = False,
     params: SortParams | None = None,
     sample_rate: int | None = None,
     n_channels: int | None = None,
@@ -37,6 +40,10 @@ def run_lighthouse(
     Pass one dataset name per recording segment. Channels are zero-based.
     Binary input also requires sample_rate (Hz), n_channels and electrode_coordinates.
 
+    Write results under out_path/<chunk or dataset name>/lighthouse/.
+    Nonempty folders require overwrite=True. If no units survive, warn and
+    leave all output folders untouched.
+
     Pass show_progress=False to hide the electrode processing progress bar.
 
     Omit params or pass None for the defaults defined by SortParams. To customize
@@ -45,10 +52,12 @@ def run_lighthouse(
         from lighthouse_sorter import SortParams, run_lighthouse
 
         params = SortParams(threshold_multiplier=4.0)
-        run_lighthouse(data_path, chunk_name, dataset_names, "Litke", params=params)
+        run_lighthouse(data_path, chunk_name, dataset_names, "Litke", out_path,
+                       params=params)
 
         saved = SortParams.from_json("params.json")
-        run_lighthouse(data_path, chunk_name, dataset_names, "Litke", params=saved)
+        run_lighthouse(data_path, chunk_name, dataset_names, "Litke", out_path,
+                       params=saved)
     """
 
     if params is None:
@@ -78,6 +87,10 @@ def run_lighthouse(
             f'Got {len(dataset_names)} dataset names and {len(recording.segment_starts)} '
             'segment starts.'
         )
+
+    chunk_folder, *dataset_folders = _check_output_folders(
+        out_path, chunk_name, dataset_names, overwrite=overwrite
+    )
 
     channels_per_chunk = _get_channels_per_chunk(
         n_samples=recording.n_samples,
@@ -141,6 +154,43 @@ def run_lighthouse(
     )
 
     final_units = [unit for unit in units if unit.duplicate_of is None]
+    spike_data = prepare_export(final_units)
+    if spike_data is None:
+        return
+
+    export_data(
+        spike_data=spike_data,
+        chunk_folder=chunk_folder,
+        dataset_folders=dataset_folders,
+        segment_starts=recording.segment_starts,
+        n_samples=recording.n_samples,
+    )
+
+
+def _check_output_folders(
+    out_path: str | Path,
+    chunk_name: str,
+    dataset_names: list[str],
+    *,
+    overwrite: bool = False,
+    sorter_name: str = 'lighthouse',
+) -> list[Path]:
+    """Check all destinations without creating them. The chunk comes first."""
+    names = [chunk_name, *dataset_names]
+    folders = [Path(out_path) / name / sorter_name for name in names]
+    if len(set(folders)) != len(folders):
+        raise ValueError('Chunk and dataset output folders must be distinct.')
+
+    for folder in folders:
+        if not folder.exists():
+            continue
+        if not folder.is_dir():
+            raise NotADirectoryError(folder)
+        if not overwrite and any(folder.iterdir()):
+            raise FileExistsError(
+                f'{folder} is not empty. Pass overwrite=True to replace outputs.'
+            )
+    return folders
 
 
 def _get_channels_per_chunk(
