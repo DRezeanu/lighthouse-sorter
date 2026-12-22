@@ -1,5 +1,6 @@
 import numpy as np
 
+from lighthouse_sorter import SortParams
 from lighthouse_sorter.cluster import _coincidence_fraction, deduplicate_clusters
 from lighthouse_sorter.records import LighthouseUnit
 
@@ -24,6 +25,22 @@ def test_sparse_matches_repeated_searchsorted():
             )
             assert units[0].duplicate_of == (0 if reference > cutoff else None)
             assert units[1].duplicate_of is None
+
+
+def test_duplicate_requires_reciprocal_overlap():
+    times = np.arange(100, 2100, 200)
+    assert SortParams().duplicate_cutoff == 0.8
+    # The higher-amplitude train is fully contained at a lag of 10 samples.
+    for count, expected in [(1, None), (8, None), (9, 7)]:
+        subset = times[:count] + 10
+        assert _coincidence_fraction(subset, times, 8, -10) == count / len(times)
+        for reverse in (False, True):
+            full = make_unit(4, times, 1)
+            partial = make_unit(7, subset, 5)
+            units = [partial, full] if reverse else [full, partial]
+            deduplicate_clusters(units, 20_000)
+            assert full.duplicate_of == expected
+            assert partial.duplicate_of is None
 
 
 def test_strongest_direct_match_and_rerun():

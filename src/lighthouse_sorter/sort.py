@@ -3,7 +3,7 @@ from typing import Literal
 
 import numpy as np
 from numpy.typing import DTypeLike
-from psutil import virtual_memory
+from psutil import cpu_count, virtual_memory
 from tqdm.auto import tqdm
 
 from lighthouse_sorter.recording import MEARecording
@@ -33,6 +33,7 @@ def run_lighthouse(
     segment_starts: tuple[int, ...] = (0,),
     dtype: DTypeLike = np.int16,
     memory_fraction: float = 0.5,
+    max_threads: int | None = None,
     show_progress: bool = True,
 ) -> None:
     """Sort a recording using one set of parameters across all electrode chunks.
@@ -44,6 +45,9 @@ def run_lighthouse(
     Nonempty folders require overwrite=True. If no units survive, warn and
     leave all output folders untouched.
 
+    max_threads limits concurrent electrode KDEs. None uses the physical core
+    count (or one if unknown). Pass 1 for serial estimation. This setting
+    leaves BLAS threading unchanged.
     Pass show_progress=False to hide the electrode processing progress bar.
 
     Omit params or pass None for the defaults defined by SortParams. To customize
@@ -62,6 +66,11 @@ def run_lighthouse(
 
     if params is None:
         params = SortParams()
+
+    if max_threads is None:
+        max_threads = cpu_count(logical=False) or 1
+    if max_threads < 1:
+        raise ValueError("max_threads must be at least 1.")
 
     recording = _load_mea_recording(
         data_path=data_path,
@@ -133,6 +142,8 @@ def run_lighthouse(
             get_electrode_density(
                 electrode_data=e_data,
                 kde_grid_pts=params.kde_grid_pts,
+                valley_prominence=params.valley_prominence,
+                max_threads=max_threads,
             )
 
             electrode_data += e_data

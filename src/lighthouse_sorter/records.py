@@ -11,6 +11,9 @@ class SortParams:
 
     Frequencies are in Hz and times are in ms. Jitter is the half-width of
     the coincidence window around each candidate lag.
+    valley_prominence is the minimum valley prominence as a fraction of the
+    maximum KDE density on each electrode. Set it to zero to keep all valleys.
+    Duplicate trains must each exceed duplicate_cutoff at the same lag.
     """
 
     # detection.py
@@ -25,9 +28,12 @@ class SortParams:
     valley_ratio_cutoff: float = 0.25
     jitter_ms: float = 0.4
     lag_ms: float = 2.0
-    duplicate_cutoff: float = 0.2
+    duplicate_cutoff: float = 0.8
+    valley_prominence: float = 0.002
 
     def __post_init__(self) -> None:
+        if not 0 <= self.valley_prominence <= 1:
+            raise ValueError("valley_prominence must be between 0 and 1.")
         if self.jitter_ms >= self.dead_time_ms / 2:
             raise ValueError("jitter_ms must be less than half of dead_time_ms.")
 

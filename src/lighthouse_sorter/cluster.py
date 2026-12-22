@@ -1,40 +1,70 @@
+from itertools import combinations
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
+
+import numpy as np
+from scipy.stats import gaussian_kde
+from scipy.signal import find_peaks
+
 from lighthouse_sorter.records import (
     ElectrodeData,
     AmplitudeDensity,
     LighthouseUnit,
 )
-from itertools import combinations
-import numpy as np
-from scipy.stats import gaussian_kde
-from scipy.signal import find_peaks
 
 
 def get_electrode_density(
     electrode_data: list[ElectrodeData],
     kde_grid_pts: int = 1000,
     method: str = 'silverman',
+    valley_prominence: float = 0.002,
+    max_threads: int = 1,
 ) -> None:
 
-    for electrode_peak_data in electrode_data:
-        amplitudes = electrode_peak_data.spike_amplitudes
+    estimate = partial(
+        estimate_one,
+        method=method,
+        kde_grid_pts=kde_grid_pts,
+        valley_prominence=valley_prominence,
+    )
 
-        kde = gaussian_kde(amplitudes, bw_method=method)
-        grid = np.linspace(np.min(amplitudes), np.max(amplitudes), kde_grid_pts)
-        density = kde(grid)
+    if max_threads == 1:
+        for electrode_peak_data in electrode_data:
+            estimate(electrode_peak_data)
+    else:
+        with ThreadPoolExecutor(max_workers=max_threads) as executor:
+            for _ in executor.map(estimate, electrode_data):
+                pass
 
-        valley_samples, _ = find_peaks(-density)
-        valley_amplitudes = grid[valley_samples]
-        valley_labels = np.digitize(amplitudes, valley_amplitudes)
-        valley_ratios = _compute_valley_ratios(valley_samples, density)
 
-        electrode_peak_data.amplitude_density = AmplitudeDensity(
-                kde_grid=grid,
-                kde_density=density,
-                valley_samples=valley_samples,
-                valley_amplitudes=valley_amplitudes,
-                valley_labels=valley_labels,
-                valley_ratios=valley_ratios,
-            )
+def estimate_one(
+    electrode_data: ElectrodeData,
+    method: str,
+    kde_grid_pts: int,
+    valley_prominence: float,
+) -> None:
+    amplitudes = electrode_data.spike_amplitudes
+
+    kde = gaussian_kde(amplitudes, bw_method=method)
+    grid = np.linspace(np.min(amplitudes), np.max(amplitudes), kde_grid_pts)
+    density = kde(grid)
+
+    # Scale the threshold to preserve the original KDE for diagnostics.
+    valley_samples, _ = find_peaks(
+        -density, prominence=valley_prominence * density.max()
+    )
+    valley_amplitudes = grid[valley_samples]
+    valley_labels = np.digitize(amplitudes, valley_amplitudes)
+    valley_ratios = _compute_valley_ratios(valley_samples, density)
+
+    electrode_data.amplitude_density = AmplitudeDensity(
+            kde_grid=grid,
+            kde_density=density,
+            valley_samples=valley_samples,
+            valley_amplitudes=valley_amplitudes,
+            valley_labels=valley_labels,
+            valley_ratios=valley_ratios,
+        )
 
 
 def get_lighthouse_units(
@@ -81,12 +111,13 @@ def deduplicate_clusters(
     sample_rate: int,
     jitter_ms: float = 0.4,
     lag_ms: float = 2,
-    duplicate_cutoff: float = 0.2,
+    duplicate_cutoff: float = 0.8,
 ) -> None:
     """Mark duplicates in place by filling in the 'duplicate_of' field in LighthouseUnit
 
     Search lags from -lag_ms to +lag_ms with jitter_ms on either side.
-    Jitter must be less than half the detection dead time. Each duplicate
+    Jitter must be less than half the detection dead time. At the same lag,
+    the matched fraction must exceed duplicate_cutoff in both trains. Each duplicate
     points to its largest-amplitude direct match, which may itself be excluded.
     """
     jitter_samples = int(jitter_ms * 1e-3 * sample_rate)
@@ -161,7 +192,8 @@ def deduplicate_clusters(
             mode='valid'
         )
 
-        max_corr = np.max(sliding_sum) / len(shorter)
+        # The longer train has the smaller of the two matched fractions.
+        max_corr = np.max(sliding_sum) / len(longer)
         if max_corr > duplicate_cutoff:
             if mean_amplitudes[first.unit_id] > mean_amplitudes[second.unit_id]:
                 winner, duplicate = first, second
@@ -190,9 +222,7 @@ def _coincidence_fraction(
 
     counts = upper_indices - lower_indices
 
-    match_percentage = np.mean(counts > 0)
-
-    return match_percentage
+    return np.count_nonzero(counts > 0) / len(longer_train)
 
 
 def _compute_valley_ratios(
@@ -216,3 +246,4 @@ def _compute_valley_ratios(
         boundary = v
 
     return np.array(valley_ratios)
+
