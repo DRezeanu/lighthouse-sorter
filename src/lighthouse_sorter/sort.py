@@ -1,3 +1,5 @@
+import csv
+from itertools import pairwise
 from pathlib import Path
 from typing import Literal
 
@@ -9,7 +11,12 @@ from tqdm.auto import tqdm
 from lighthouse_sorter.recording import MEARecording
 from lighthouse_sorter.records import SortParams
 from lighthouse_sorter.detection import highpass_filter, detect_peaks
-from lighthouse_sorter.export import export_data, prepare_export
+from lighthouse_sorter.export import (
+    export_data,
+    prepare_export,
+    write_chunk_manifest,
+    write_params,
+)
 from lighthouse_sorter.cluster import (
     get_electrode_density,
     get_lighthouse_units,
@@ -42,6 +49,8 @@ def run_lighthouse(
     Binary input also requires sample_rate (Hz), n_channels and electrode_coordinates.
 
     Write results under out_path/<chunk or dataset name>/lighthouse/.
+    Only the chunk gets params.json. Litke runs share out_path/<chunk_name>.csv
+    across sorters. A conflicting CSV raises ValueError even with overwrite=True.
     Nonempty folders require overwrite=True. If no units survive, warn and
     leave all output folders untouched.
 
@@ -82,6 +91,7 @@ def run_lighthouse(
         dtype=dtype,
     )
 
+    requested_channels = channels
     if channels is None:
         channels = list(range(recording.n_electrodes))
 
@@ -96,6 +106,13 @@ def run_lighthouse(
             f'Got {len(dataset_names)} dataset names and {len(recording.segment_starts)} '
             'segment starts.'
         )
+
+    sources = data_path if isinstance(data_path, list) else [data_path]
+    data_paths = [Path(source) for source in sources]
+    manifest_path = Path(out_path) / f"{chunk_name}.csv"
+    manifest_rows = None
+    if raw_data_type == "Litke":
+        manifest_rows = _check_chunk_manifest(manifest_path, data_paths, recording)
 
     chunk_folder, *dataset_folders = _check_output_folders(
         out_path, chunk_name, dataset_names, overwrite=overwrite
@@ -176,6 +193,37 @@ def run_lighthouse(
         segment_starts=recording.segment_starts,
         n_samples=recording.n_samples,
     )
+    write_params(
+        path=chunk_folder / "params.json",
+        recording=recording,
+        params=params,
+        data_paths=data_paths,
+        dataset_names=dataset_names,
+        raw_data_type=raw_data_type,
+        channels=requested_channels,
+    )
+    if manifest_rows is not None:
+        write_chunk_manifest(manifest_path, manifest_rows)
+
+
+def _check_chunk_manifest(
+    path: Path, data_paths: list[Path], recording: MEARecording
+) -> list[list[str]] | None:
+    """Return rows for a new CSV, skip a match and reject a conflict."""
+    boundaries = (*recording.segment_starts, recording.n_samples)
+    rows = [
+        [source.name, str(stop - start)]
+        for source, (start, stop) in zip(data_paths, pairwise(boundaries), strict=True)
+    ]
+    if not path.exists():
+        return rows
+
+    with open(path, "r", encoding="utf-8", newline="") as stream:
+        if list(csv.reader(stream)) != rows:
+            raise ValueError(
+                f"{path} has different datafile names, order or sample counts."
+            )
+    return None
 
 
 def _check_output_folders(

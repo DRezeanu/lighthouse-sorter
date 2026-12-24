@@ -1,14 +1,61 @@
-from pathlib import Path
-from itertools import pairwise
 import csv
+import json
+from dataclasses import asdict
+from importlib.metadata import version
+from itertools import pairwise
+from pathlib import Path
 from warnings import warn
 
 import numpy as np
 
-from lighthouse_sorter.records import (
-    SpikeData,
-    LighthouseUnit,
-)
+from lighthouse_sorter.recording import MEARecording
+from lighthouse_sorter.records import LighthouseUnit, SortParams, SpikeData
+
+
+def write_chunk_manifest(path: Path, rows: list[list[str]]) -> None:
+    """Preserve the shared CSV even when overwriting sorter-specific files."""
+    with open(path, "x", encoding="utf-8", newline="") as stream:
+        csv.writer(stream).writerows(rows)
+
+
+def _json_scalar(value):
+    if isinstance(value, np.generic):
+        return value.item()
+    raise TypeError(f"Cannot encode {type(value).__name__} in params.json")
+
+
+def write_params(
+    path: Path,
+    recording: MEARecording,
+    params: SortParams,
+    data_paths: list[Path],
+    dataset_names: list[str],
+    raw_data_type: str,
+    channels: list[int] | None,
+) -> None:
+    record = {
+        "software": {
+            "lighthouse_sorter": version("lighthouse-sorter"),
+            "litkeio": version("litkeio"),
+            "numpy": np.__version__,
+            "scipy": version("scipy"),
+        },
+        "recording": {
+            "raw_data_type": raw_data_type,
+            "data_path": [str(source.absolute()) for source in data_paths],
+            "dataset_names": dataset_names,
+            "sample_rate": recording.sample_rate,
+            "n_channels": recording.n_electrodes,
+            "n_samples": recording.n_samples,
+            "segment_starts": recording.segment_starts,
+            "dtype": str(np.dtype(recording.dtype)),
+            "channels": channels,
+        },
+        "sorting": asdict(params),
+    }
+    with open(path, "w", encoding="utf-8") as stream:
+        json.dump(record, stream, indent=4, default=_json_scalar)
+        stream.write("\n")
 
 
 def prepare_export(

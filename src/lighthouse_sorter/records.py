@@ -40,7 +40,7 @@ class SortParams:
     @classmethod
     def from_json(cls, path: str | Path) -> "SortParams":
         """Load the sorting section of a run record, ignoring recording metadata."""
-        with Path(path).open(encoding="utf-8") as file:
+        with open(path, "r", encoding="utf-8") as file:
             record = json.load(file)
         return cls(**record["sorting"])
 

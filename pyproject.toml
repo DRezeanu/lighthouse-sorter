@@ -24,11 +24,16 @@ dev = [
     "marimo",
     "matplotlib",
     "pytest",
-    "vision-utils",
 ]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/lighthouse_sorter"]
 
-[tool.uv.sources]
-vision-utils = { path = "../retinanalysis/lib/artificial-retina-software-pipeline/utilities" }
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src",
+    "/tests",
+    "/README.md",
+    "/LICENSE",
+    "/pyproject.toml",
+]

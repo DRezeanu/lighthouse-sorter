@@ -789,7 +789,6 @@ dev = [
     { name = "matplotlib", version = "3.10.9", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "matplotlib", version = "3.11.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "pytest" },
-    { name = "vision-utils" },
 ]
 
 [package.metadata]
@@ -806,7 +805,6 @@ dev = [
     { name = "marimo" },
     { name = "matplotlib" },
     { name = "pytest" },
-    { name = "vision-utils", directory = "../retinanalysis/lib/artificial-retina-software-pipeline/utilities" },
 ]
 
 [[package]]
@@ -2405,11 +2403,6 @@ sdist = { url = "https://files.pythonhosted.org/packages/b5/ed/e5edf642fd8ce51f4
 wheels = [
     { url = "https://files.pythonhosted.org/packages/89/03/e02c59c64b5e225d7a277e10586ac3e60ddb3c9ee839ce201313520d914a/uvicorn-0.56.0-py3-none-any.whl", hash = "sha256:978b4f27e7959078085df9213cc290aa1e3eb03de47dbee9dc3522dbd861827d", size = 88595, upload-time = "2026-12-07T13:56:51.747Z" },
 ]
-
-[[package]]
-name = "vision-utils"
-version = "1.1.1"
-source = { directory = "../retinanalysis/lib/artificial-retina-software-pipeline/utilities" }
 
 [[package]]
 name = "websockets"
