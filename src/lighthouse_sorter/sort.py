@@ -1,9 +1,14 @@
 import csv
 from itertools import pairwise
 from pathlib import Path
+from shutil import disk_usage
+from tempfile import TemporaryDirectory
 from typing import Literal
 
 import numpy as np
+from litkeio import export_raw
+from litkeio.export import OUTPUT_DTYPE
+from litkeio.unpack import validate_and_sort_channels
 from numpy.typing import DTypeLike
 from psutil import cpu_count, virtual_memory
 from tqdm.auto import tqdm
@@ -40,6 +45,7 @@ def run_lighthouse(
     segment_starts: tuple[int, ...] = (0,),
     dtype: DTypeLike = np.int16,
     memory_fraction: float = 0.5,
+    cache_dir: str | Path | None = None,
     max_threads: int | None = None,
     show_progress: bool = True,
 ) -> None:
@@ -53,6 +59,10 @@ def run_lighthouse(
     across sorters. A conflicting CSV raises ValueError even with overwrite=True.
     Nonempty folders require overwrite=True. If no units survive, warn and
     leave all output folders untouched.
+
+    For long Litke recordings, pass an existing cache_dir to unpack selected
+    electrodes once into a temporary file (two bytes per sample per electrode).
+    The default reads directly. Binary input ignores cache_dir.
 
     max_threads limits concurrent electrode KDEs. None uses the physical core
     count (or one if unknown). Pass 1 for serial estimation. This setting
@@ -94,11 +104,17 @@ def run_lighthouse(
     requested_channels = channels
     if channels is None:
         channels = list(range(recording.n_electrodes))
+    else:
+        # Match the sorted, unique columns returned by both Litke read paths.
+        channels = validate_and_sort_channels(channels)
 
     if not channels:
         raise ValueError(
             'The channels argument cannot be an empty list.'
         )
+
+    if channels[0] < 0:
+        raise ValueError("Channel indices must be nonnegative.")
 
     if len(dataset_names) != len(recording.segment_starts):
         raise ValueError(
@@ -125,48 +141,63 @@ def run_lighthouse(
     )
 
     electrode_data = []
-    with tqdm(
-        total=len(channels),
-        unit="electrode",
-        disable=not show_progress,
-    ) as progress:
-        for start in range(0, len(channels), channels_per_chunk):
-            chunk_channels = channels[start:start+channels_per_chunk]
-            progress.set_description("Reading data")
-            raw_data = recording.get_data(
-                channels=chunk_channels,
-            )
+    cache = None
+    scratch = None
+    try:
+        if raw_data_type == "Litke" and cache_dir is not None:
+            scratch = TemporaryDirectory(dir=cache_dir)
+            cache_path = Path(scratch.name) / f"{Path(chunk_name).name}.bin"
+            cache = _create_cache(recording, channels, cache_path)
 
-            progress.set_description("Filtering")
-            filtered = highpass_filter(
-                raw_data,
-                sample_rate=recording.sample_rate,
-                high_pass_hz=params.high_pass_hz,
-                order=params.filter_order,
-                subtract_mean=params.subtract_mean,
-            )
+        with tqdm(
+            total=len(channels),
+            unit="electrode",
+            disable=not show_progress,
+        ) as progress:
+            for start in range(0, len(channels), channels_per_chunk):
+                chunk_channels = channels[start:start+channels_per_chunk]
+                progress.set_description("Reading data")
+                if cache is None:
+                    raw_data = recording.get_data(channels=chunk_channels)
+                else:
+                    raw_data = cache[:, start:start + channels_per_chunk]
 
-            progress.set_description("Detecting peaks")
-            e_data = detect_peaks(
-                data_array=filtered,
-                electrode_ids=recording.electrode_ids[chunk_channels],
-                sample_rate=recording.sample_rate,
-                dead_time_ms=params.dead_time_ms,
-                threshold_multiplier=params.threshold_multiplier,
-            )
+                progress.set_description("Filtering")
+                filtered = highpass_filter(
+                    raw_data,
+                    sample_rate=recording.sample_rate,
+                    high_pass_hz=params.high_pass_hz,
+                    order=params.filter_order,
+                    subtract_mean=params.subtract_mean,
+                )
 
-            progress.set_description("Estimating densities")
-            get_electrode_density(
-                electrode_data=e_data,
-                kde_grid_pts=params.kde_grid_pts,
-                valley_prominence=params.valley_prominence,
-                max_threads=max_threads,
-            )
+                progress.set_description("Detecting peaks")
+                e_data = detect_peaks(
+                    data_array=filtered,
+                    electrode_ids=recording.electrode_ids[chunk_channels],
+                    sample_rate=recording.sample_rate,
+                    dead_time_ms=params.dead_time_ms,
+                    threshold_multiplier=params.threshold_multiplier,
+                )
 
-            electrode_data += e_data
+                progress.set_description("Estimating densities")
+                get_electrode_density(
+                    electrode_data=e_data,
+                    kde_grid_pts=params.kde_grid_pts,
+                    valley_prominence=params.valley_prominence,
+                    max_threads=max_threads,
+                )
 
-            del raw_data, filtered
-            progress.update(len(chunk_channels))
+                electrode_data += e_data
+
+                del raw_data, filtered
+                progress.update(len(chunk_channels))
+    finally:
+        if scratch is not None:
+            # Release the last slice and mapping before removing the file.
+            raw_data = None
+            cache = None
+            scratch.cleanup()
 
     units = get_lighthouse_units(
         electrode_data=electrode_data,
@@ -204,6 +235,32 @@ def run_lighthouse(
     )
     if manifest_rows is not None:
         write_chunk_manifest(manifest_path, manifest_rows)
+
+
+def _create_cache(
+    recording: MEARecording, channels: list[int], path: Path
+) -> np.memmap:
+    bytes_per_sample = len(channels) * np.dtype(OUTPUT_DTYPE).itemsize
+    required_bytes = recording.n_samples * bytes_per_sample
+    free_bytes = disk_usage(path.parent).free
+    if required_bytes > free_bytes:
+        raise OSError(
+            f"Cache requires {required_bytes:,} bytes, "
+            f"but only {free_bytes:,} bytes are free in {path.parent}."
+        )
+
+    export_raw(
+        recording.reader,
+        path,
+        channels=recording.electrode_ids[channels].tolist(),
+        order="channels_first",
+        write_sidecars=False,
+    )
+    # Each electrode is contiguous. Keep the usual (samples, channels) shape.
+    return np.memmap(
+        path, mode="r", dtype=OUTPUT_DTYPE, order="F",
+        shape=(recording.n_samples, len(channels)),
+    )
 
 
 def _check_chunk_manifest(

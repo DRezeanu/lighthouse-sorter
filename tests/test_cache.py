@@ -1,13 +1,16 @@
+from pathlib import Path
+
 import numpy as np
 import pytest
 from litkeio import LitkeWriter
 from litkeio.header import Header
 
 from lighthouse_sorter.recording import MEARecording
+from lighthouse_sorter.sort import _create_cache
 
 
 @pytest.fixture
-def litke_recording(tmp_path):
+def litke_recording(tmp_path: Path):
     """Eight samples on 512 electrodes, with the second segment starting at 3."""
     # Each (sample, channel) has a unique value across the signed 12-bit range.
     electrodes = np.arange(-2048, 2048, dtype=np.int16).reshape(8, 512)
@@ -36,3 +39,23 @@ def litke_recording(tmp_path):
         folders.append(tmp_path / name)
 
     return MEARecording.from_litke(folders)
+
+
+@pytest.mark.parametrize(
+    'channels',
+    [
+        list(range(512)),
+        list(range(0, 512, 2)),
+        list(range(1, 512, 2)),
+        [2, 7, 12],
+    ],
+)
+def test_cached_recording(
+    litke_recording: MEARecording,
+    channels: list[int],
+    tmp_path: Path,
+):
+    litke_data = litke_recording.get_data(channels)
+    cache = _create_cache(litke_recording, channels, tmp_path / "cache.bin")
+    np.testing.assert_array_equal(cache, litke_data, strict=True)
+    assert cache.strides[0] == cache.itemsize
