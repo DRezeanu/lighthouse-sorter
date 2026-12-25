@@ -44,6 +44,9 @@ def estimate_one(
     valley_prominence: float,
 ) -> None:
     amplitudes = electrode_data.spike_amplitudes
+    if amplitudes.size < 2 or np.ptp(amplitudes) == 0:
+        electrode_data.amplitude_density = None
+        return
 
     kde = gaussian_kde(amplitudes, bw_method=method)
     grid = np.linspace(np.min(amplitudes), np.max(amplitudes), kde_grid_pts)

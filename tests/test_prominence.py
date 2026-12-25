@@ -4,6 +4,18 @@ from lighthouse_sorter.cluster import get_electrode_density
 from lighthouse_sorter.records import ElectrodeData
 
 
+def test_density_skips_electrodes_without_amplitude_variation():
+    amplitudes = [[], [5.0], [5.0, 5.0], [4.0, 5.0, 6.0]]
+    electrodes = [
+        ElectrodeData(index, np.arange(len(values)), np.array(values), 1.0)
+        for index, values in enumerate(amplitudes)
+    ]
+    get_electrode_density(electrodes, max_threads=2)
+
+    assert all(item.amplitude_density is None for item in electrodes[:3])
+    assert electrodes[3].amplitude_density is not None
+
+
 def test_valley_prominence_is_relative_to_each_electrode():
     # Two large populations and two isolated peaks, in different amplitude units.
     values = np.repeat([10., 30., 50., 70.], [2000, 1, 250, 1])

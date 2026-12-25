@@ -37,6 +37,8 @@ run_lighthouse(
 )
 ```
 
+For long Litke recordings that require several electrode batches, add `cache_dir=Path("/path/to/scratch")` to the call above. Choose an existing directory on a fast local drive with room for **2 bytes × total samples × selected electrodes**. Lighthouse unpacks the selected electrodes once and removes the temporary file when the sort finishes or raises an exception. By default it reads directly from the recordings. Binary input ignores `cache_dir`.
+
 ## Sort a binary file
 
 This example reads a headerless, three-channel int16 file sampled at 20 kHz. Samples are rows and channels are columns in C order. Supply one pair of electrode coordinates per channel, in file order.
@@ -63,6 +65,12 @@ For a concatenated binary file, supply one name per segment and its starting sam
 
 Both input types use `SortParams()` by default. The binary example changes the detection threshold from 3 to 4 times the estimated noise level. To sort a subset of electrodes, pass zero-based channel positions such as `channels=[0, 2]`.
 
+Three optional arguments to `run_lighthouse` control how the sort runs.
+
+- `memory_fraction=0.5` uses half the available RAM to estimate how many electrodes to process at once. This is an estimate, not a hard memory limit.
+- `max_threads` limits concurrent density estimates within each batch. The default uses the physical core count when available. Set it to `1` for serial estimation.
+- `show_progress=False` hides the electrode progress bar.
+
 ## Read the output
 
 The Litke example writes to `sorted/chunk2/lighthouse/`, `sorted/data008/lighthouse/` and `sorted/data009/lighthouse/`. Each folder contains the following files.
@@ -77,6 +85,28 @@ The Litke example writes to `sorted/chunk2/lighthouse/`, `sorted/data008/lightho
 The three arrays align by spike. A spike at a dataset boundary belongs to the new dataset at sample zero. Cluster IDs can have gaps, and a retained cluster may have no spikes in a particular dataset.
 
 Lighthouse refuses to write into nonempty output folders unless you pass `overwrite=True`. If no units survive, it warns and leaves the folders untouched.
+
+Litke runs also share a headerless chunk manifest with other sorters. In this example, `sorted/chunk2.csv` lists each input directory name and its sample count in recording order. If an existing manifest differs in names, order or sample counts, Lighthouse stops before sorting, even with `overwrite=True`. Choose a new chunk name or output root for a different recording.
+
+## Reuse sorting settings
+
+For both input types, the chunk folder also contains `params.json` with software versions, recording metadata and sorting settings. To repeat the Litke example in a fresh output directory, load the settings and supply the recording details again.
+
+```python
+from lighthouse_sorter import SortParams
+
+saved = SortParams.from_json("sorted/chunk2/lighthouse/params.json")
+run_lighthouse(
+    data_path=[raw / name for name in datasets],
+    chunk_name="chunk2",
+    dataset_names=datasets,
+    raw_data_type="Litke",
+    out_path=Path("rerun"),
+    params=saved,
+)
+```
+
+`SortParams.from_json()` reads only the sorting settings. If you selected a subset of channels, pass `channels` again.
 
 ## Review before analysis
 

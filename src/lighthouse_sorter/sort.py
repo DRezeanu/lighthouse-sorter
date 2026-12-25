@@ -72,15 +72,17 @@ def run_lighthouse(
     Omit params or pass None for the defaults defined by SortParams. To customize
     detection or reuse the sorting settings from an earlier run::
 
+        from pathlib import Path
         from lighthouse_sorter import SortParams, run_lighthouse
 
         params = SortParams(threshold_multiplier=4.0)
         run_lighthouse(data_path, chunk_name, dataset_names, "Litke", out_path,
                        params=params)
 
-        saved = SortParams.from_json("params.json")
-        run_lighthouse(data_path, chunk_name, dataset_names, "Litke", out_path,
-                       params=saved)
+        record = Path(out_path) / chunk_name / "lighthouse" / "params.json"
+        saved = SortParams.from_json(record)
+        run_lighthouse(data_path, chunk_name, dataset_names, "Litke",
+                       Path(out_path) / "rerun", params=saved)
     """
 
     if params is None:
@@ -238,8 +240,11 @@ def run_lighthouse(
 
 
 def _create_cache(
-    recording: MEARecording, channels: list[int], path: Path
+    recording: MEARecording,
+    channels: list[int],
+    path: Path,
 ) -> np.memmap:
+
     bytes_per_sample = len(channels) * np.dtype(OUTPUT_DTYPE).itemsize
     required_bytes = recording.n_samples * bytes_per_sample
     free_bytes = disk_usage(path.parent).free
@@ -256,6 +261,7 @@ def _create_cache(
         order="channels_first",
         write_sidecars=False,
     )
+
     # Each electrode is contiguous. Keep the usual (samples, channels) shape.
     return np.memmap(
         path, mode="r", dtype=OUTPUT_DTYPE, order="F",
@@ -348,30 +354,26 @@ def _load_mea_recording(
     n_channels: int | None,
     electrode_coordinates: np.ndarray | None,
     segment_starts: tuple[int, ...],
-    dtype: DTypeLike, 
+    dtype: DTypeLike,
 ) -> MEARecording:
 
     if raw_data_type == 'Litke':
-        recording = MEARecording.from_litke(data_path)
-    else:
+        return MEARecording.from_litke(data_path)
+    elif raw_data_type == 'Binary':
         if isinstance(data_path, list):
             raise ValueError(
                 'Binary data type expects data_path to be a single filepath, '
                 f'not a list. Got: {data_path}'
             )
 
-        for param in [sample_rate, n_channels, electrode_coordinates]:
-            if param is None:
-                raise ValueError(
-                    'Binary data type requires that you provide sample_rate, n_channels, and '
-                    f'electrode_coordinates. {param} is None.'
-                )
+        if sample_rate is None:
+            raise ValueError("Binary input requires sample_rate.")
+        if n_channels is None:
+            raise ValueError("Binary input requires n_channels.")
+        if electrode_coordinates is None:
+            raise ValueError("Binary input requires electrode_coordinates.")
 
-        assert sample_rate is not None
-        assert n_channels is not None
-        assert electrode_coordinates is not None
-
-        recording = MEARecording.from_binary(
+        return MEARecording.from_binary(
             data_path,
             sample_rate=sample_rate,
             n_channels=n_channels,
@@ -380,5 +382,7 @@ def _load_mea_recording(
             dtype=dtype,
         )
 
-    return recording
+    raise ValueError(
+        f"raw_data_type must be 'Litke' or 'Binary', got {raw_data_type!r}."
+    )
 
