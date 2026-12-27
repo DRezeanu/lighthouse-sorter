@@ -27,13 +27,13 @@ Pass the recording directories and dataset names in the same order. Lighthouse t
 from pathlib import Path
 from lighthouse_sorter import run_lighthouse
 
-exp_path = Path("/path/to/experiment")
+raw_data_path = Path(".../data/raw/experiment")
 datasets = ["data008", "data009"]
-data_paths = [exp_path / name for name in datasets]
+data_paths = [raw_data_path / name for name in datasets]
 output_path = Path('.../data/sorted/experiment')
 
 run_lighthouse(
-    data_path=exp_paths,
+    data_path=data_paths,
     chunk_name="chunk2",
     dataset_names=datasets,
     raw_data_type="Litke",
