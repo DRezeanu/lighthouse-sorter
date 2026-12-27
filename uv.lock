@@ -793,7 +793,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "litkeio", specifier = ">=0.2.0" },
+    { name = "litkeio", specifier = ">=0.2.1" },
     { name = "numpy" },
     { name = "psutil", specifier = ">=7.2.2" },
     { name = "scipy" },
@@ -809,7 +809,7 @@ dev = [
 
 [[package]]
 name = "litkeio"
-version = "0.2.0"
+version = "0.2.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
@@ -818,10 +818,11 @@ dependencies = [
     { name = "scipy", version = "1.15.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "tqdm" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/0f/53/0697105be842c5b34a128fe95551e124b4d510979ff6b2458b03090ab3d8/litkeio-0.2.0.tar.gz", hash = "sha256:c89e0a0b0181fa2b51ee5c4ad42024ab184e213fcf7a94059bcde6adbd3ce8fa", size = 82213, upload-time = "2026-12-11T20:16:58.689Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ef/e7/fd780914829d9b2dfeef75e96b6e67dadb94643e57f3fef933d7738ebfc3/litkeio-0.2.1.tar.gz", hash = "sha256:3bc3891663d1058070ebdc9ad75f46653ec4802705acfd1892ffa911940f4402", size = 83038, upload-time = "2026-12-27T21:46:47.82Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/cd/fd/38665f1c38992a9350e1543233b67975b4f65845f1ef43368124cb8ba59c/litkeio-0.2.0-py3-none-any.whl", hash = "sha256:c9f41805a0fb74789e4f897bbd1b813125d9bb4331e5d764e2a6ee9154cae67e", size = 29181, upload-time = "2026-12-11T20:16:59.702Z" },
+    { url = "https://files.pythonhosted.org/packages/60/7e/4feb98ab9821e9b23c1e94c185e22b1d6f4f42ebc0f28499cfb43010849e/litkeio-0.2.1-py3-none-any.whl", hash = "sha256:933400313b7940002a0c96ce1249c6f08b5067bb6f6942196c62819522c43719", size = 29593, upload-time = "2026-12-27T21:46:48.807Z" },
 ]
 
 [[package]]

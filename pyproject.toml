@@ -12,7 +12,7 @@ license = "MIT"
 authors = [{name = "Dragos Rezeanu", email = "DRezeanu@uw.edu"}]
 
 dependencies = [
-    "litkeio>=0.2.0",
+    "litkeio>=0.2.1",
     "numpy",
     "psutil>=7.2.2",
     "scipy",
