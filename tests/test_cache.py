@@ -56,6 +56,16 @@ def test_cached_recording(
     tmp_path: Path,
 ):
     litke_data = litke_recording.get_data(channels)
-    cache = _create_cache(litke_recording, channels, tmp_path / "cache.bin")
+    cache = _create_cache(
+        litke_recording, channels, tmp_path / "cache.bin", show_progress=False
+    )
     np.testing.assert_array_equal(cache, litke_data, strict=True)
     assert cache.strides[0] == cache.itemsize
+
+
+@pytest.mark.parametrize("show_progress", [True, False])
+def test_cache_progress(litke_recording, tmp_path, capsys, show_progress):
+    _create_cache(
+        litke_recording, [2, 7], tmp_path / "cache.bin", show_progress=show_progress
+    )
+    assert ("Exporting cache" in capsys.readouterr().err) == show_progress

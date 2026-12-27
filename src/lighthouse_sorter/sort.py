@@ -67,7 +67,7 @@ def run_lighthouse(
     max_threads limits concurrent electrode KDEs. None uses the physical core
     count (or one if unknown). Pass 1 for serial estimation. This setting
     leaves BLAS threading unchanged.
-    Pass show_progress=False to hide the electrode processing progress bar.
+    Pass show_progress=False to hide both cache and electrode progress bars.
 
     Omit params or pass None for the defaults defined by SortParams. To customize
     detection or reuse the sorting settings from an earlier run::
@@ -149,7 +149,9 @@ def run_lighthouse(
         if raw_data_type == "Litke" and cache_dir is not None:
             scratch = TemporaryDirectory(dir=cache_dir)
             cache_path = Path(scratch.name) / f"{Path(chunk_name).name}.bin"
-            cache = _create_cache(recording, channels, cache_path)
+            cache = _create_cache(
+                recording, channels, cache_path, show_progress=show_progress
+            )
 
         with tqdm(
             total=len(channels),
@@ -243,6 +245,8 @@ def _create_cache(
     recording: MEARecording,
     channels: list[int],
     path: Path,
+    *,
+    show_progress: bool,
 ) -> np.memmap:
 
     bytes_per_sample = len(channels) * np.dtype(OUTPUT_DTYPE).itemsize
@@ -260,6 +264,7 @@ def _create_cache(
         channels=recording.electrode_ids[channels].tolist(),
         order="channels_first",
         write_sidecars=False,
+        show_progress=show_progress,
     )
 
     # Each electrode is contiguous. Keep the usual (samples, channels) shape.
