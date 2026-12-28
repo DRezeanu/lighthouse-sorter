@@ -79,9 +79,9 @@ Three optional arguments to `run_lighthouse` control how the sort runs.
 The Litke example writes to
 
 - `.../data/sorted/experiment/chunk2/lighthouse/`
-- ``.../data/sorted/experimet/data008/lighthouse/` 
-- and 
-- `.../data/sorted/experiment/data009/lighthouse/`. 
+- `.../data/sorted/experimet/data008/lighthouse/` 
+- and
+- `.../data/sorted/experiment/data009/lighthouse/`
 
 Each of these folders contains the following files:
 
