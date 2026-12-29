@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 from typing import Literal
 
 import numpy as np
-from litkeio import export_raw
+from litkeio import export_raw, get_adjacent_electrodes
 from litkeio.export import OUTPUT_DTYPE
 from litkeio.unpack import validate_and_sort_channels
 from numpy.typing import DTypeLike
@@ -60,8 +60,9 @@ def run_lighthouse(
     Nonempty folders require overwrite=True. If no units survive, warn and
     leave all output folders untouched.
 
-    For long Litke recordings, pass an existing cache_dir to unpack selected
-    electrodes once into a temporary file (two bytes per sample per electrode).
+    For long Litke recordings, pass an existing cache_dir to unpack the selected
+    electrodes and their immediate neighbors once into a temporary file (two
+    bytes per sample per cached electrode). Only selected channels seed units.
     The default reads directly. Binary input ignores cache_dir.
 
     max_threads limits concurrent electrode KDEs. None uses the physical core
@@ -147,10 +148,14 @@ def run_lighthouse(
     scratch = None
     try:
         if raw_data_type == "Litke" and cache_dir is not None:
+            cache_channels = _litke_cache_channels(recording, channels)
+            cache_columns = {
+                channel: column for column, channel in enumerate(cache_channels)
+            }
             scratch = TemporaryDirectory(dir=cache_dir)
             cache_path = Path(scratch.name) / f"{Path(chunk_name).name}.bin"
             cache = _create_cache(
-                recording, channels, cache_path, show_progress=show_progress
+                recording, cache_channels, cache_path, show_progress=show_progress
             )
 
         with tqdm(
@@ -164,7 +169,12 @@ def run_lighthouse(
                 if cache is None:
                     raw_data = recording.get_data(channels=chunk_channels)
                 else:
-                    raw_data = cache[:, start:start + channels_per_chunk]
+                    columns = [cache_columns[channel] for channel in chunk_channels]
+                    if columns[-1] - columns[0] + 1 == len(columns):
+                        # Keep a view when the requested columns are contiguous.
+                        raw_data = cache[:, columns[0]:columns[-1] + 1]
+                    else:
+                        raw_data = cache[:, columns]
 
                 progress.set_description("Filtering")
                 filtered = highpass_filter(
@@ -196,17 +206,17 @@ def run_lighthouse(
 
                 del raw_data, filtered
                 progress.update(len(chunk_channels))
+
+        units = get_lighthouse_units(
+            electrode_data=electrode_data,
+            valley_ratio_cutoff=params.valley_ratio_cutoff,
+        )
     finally:
         if scratch is not None:
             # Release the last slice and mapping before removing the file.
             raw_data = None
             cache = None
             scratch.cleanup()
-
-    units = get_lighthouse_units(
-        electrode_data=electrode_data,
-        valley_ratio_cutoff=params.valley_ratio_cutoff,
-    )
 
     deduplicate_clusters(
         detected_units=units,
@@ -239,6 +249,20 @@ def run_lighthouse(
     )
     if manifest_rows is not None:
         write_chunk_manifest(manifest_path, manifest_rows)
+
+
+def _litke_cache_channels(recording: MEARecording, channels: list[int]) -> list[int]:
+    """Include one ring of neighbors without expanding the detection list."""
+    if channels == list(range(recording.n_electrodes)):
+        return channels
+
+    electrodes = recording.electrode_ids[channels].tolist()
+    neighbors = get_adjacent_electrodes(
+        recording.reader.array_id, electrodes, radius=1
+    )
+    # Litke electrode IDs start at one. Recording channels start at zero.
+    neighbor_channels = {electrode - 1 for group in neighbors for electrode in group}
+    return sorted(neighbor_channels.union(channels))
 
 
 def _create_cache(
