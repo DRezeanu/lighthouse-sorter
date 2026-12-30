@@ -10,3 +10,8 @@ dist/
 *.bin
 *.npy
 *.tsv
+
+# Local validation and exploratory work
+/validation/
+/reference/
+/notebooks/
