@@ -1,26 +1,43 @@
 # Lighthouse sorter
 
-Lighthouse sorts Litke recordings and interleaved binary MEA data. It finds
-candidate units on individual electrodes, checks whether neighboring electrodes
-can separate mixed units, then removes duplicates and writes Kilosort-style files.
+Lighthouse is a spike sorter for multielectrode array (MEA) recordings in
+Litke or interleaved binary format. It finds candidate units from spike
+amplitudes on individual electrodes, uses joint amplitude distributions with
+neighboring electrodes to separate mixed units, then removes duplicates and
+writes Kilosort-style files.
 Use `run_lighthouse()` to sort a recording and `SortParams` to adjust the settings.
 
-## Install from a local checkout
+## Installation
 
-Use Python 3.10 or newer. If you use Conda, activate your analysis environment first. Replace `my-analysis` with your environment name and run these commands from the repository root, where `pyproject.toml` lives.
+Use Python 3.10 or newer. Activate your analysis environment before installing.
+
+### From PyPI
+
+To install the latest published release, use pip.
 
 ```bash
-# Install package
-conda activate my-analysis
-python -m pip install .
-
-# Test that the package installed correctly
-python -c "from lighthouse_sorter import run_lighthouse, SortParams; print(SortParams())"
+python -m pip install lighthouse-sorter
 ```
 
-For a uv-managed analysis project, run `uv add /path/to/lighthouse-sorter` from the analysis project instead.
+For a uv-managed project, run `uv add lighthouse-sorter` in the project directory.
 
-The sorter does not require Vision or retinanalysis. To create Vision files from the sorter output, you'll want to use an environment that also has retinanalysis and/or vision-utils installed.
+### From a local checkout
+
+From the Lighthouse repository root, run `python -m pip install .`. For a
+uv-managed analysis project, run `uv add /path/to/lighthouse-sorter` from the
+analysis project directory.
+
+### Check the installation
+
+The distribution name uses a hyphen and the Python import uses an underscore.
+Run this in your analysis environment, or use `uv run python` in a uv project.
+
+```bash
+python -c "from lighthouse_sorter import SortParams, run_lighthouse; print(SortParams())"
+```
+
+Sorting requires neither Vision nor retinanalysis. Creating Vision files from
+the output is a separate step that requires tools such as vision-utils.
 
 ## Sort Litke recordings
 

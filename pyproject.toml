@@ -4,8 +4,9 @@ build-backend = "hatchling.build"
 
 [project]
 name = "lighthouse-sorter"
-version = "0.2.0"
-description = "Amplitude-only spike sorter for 'lighthouse' units on Litke MEA (or generic) raw recordings, with Kilosort-style output."
+version = "0.2.1"
+description = "Spike sorting for Litke and binary MEA recordings using joint spike amplitudes on neighboring electrodes."
+keywords = ["spike sorting", "electrophysiology", "multielectrode array", "MEA", "Litke"]
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
