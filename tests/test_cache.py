@@ -7,6 +7,7 @@ from litkeio.header import Header
 
 from lighthouse_sorter import sort
 from lighthouse_sorter.recording import MEARecording
+from lighthouse_sorter.records import LighthouseUnit, SortParams
 from lighthouse_sorter.sort import _create_cache
 
 
@@ -42,6 +43,19 @@ def litke_recording(tmp_path: Path):
     return MEARecording.from_litke(folders)
 
 
+def test_binary_neighbors_match_litke_map(litke_recording, tmp_path):
+    path = tmp_path / 'synthetic.bin'
+    np.zeros(512, dtype=np.int16).tofile(path)
+    binary = MEARecording.from_binary(
+        path, 20_000, 512, litke_recording.electrode_coordinates
+    )
+    expected = get_adjacent_electrodes(array_id=504, radius=1)
+    assert litke_recording.get_adjacent_electrodes(list(range(1, 513))) == expected
+    assert binary.get_adjacent_electrodes(list(range(512))) == [
+        [electrode - 1 for electrode in group] for group in expected
+    ]
+
+
 @pytest.mark.parametrize(
     'channels',
     [
@@ -70,6 +84,29 @@ def test_cache_progress(litke_recording, tmp_path, capsys, show_progress):
         litke_recording, [2, 7], tmp_path / "cache.bin", show_progress=show_progress
     )
     assert ("Exporting cache" in capsys.readouterr().err) == show_progress
+
+
+def test_litke_neighbor_samples(litke_recording, tmp_path, monkeypatch):
+    # Eight samples are too short to filter. Keep the unique sample values.
+    monkeypatch.setattr(sort, 'highpass_filter', lambda raw_data, **kwargs: raw_data)
+    unit = LighthouseUnit(7, 1, np.array([2, 3]), np.array([10., 20.]))
+    neighbors = get_adjacent_electrodes(504, [1])[0]
+    channels = sort._litke_cache_channels(litke_recording, [0])
+    cache = _create_cache(
+        litke_recording, channels, tmp_path / 'cache.bin', show_progress=False
+    )
+    columns = {channel: index for index, channel in enumerate(channels)}
+    for source in (None, cache):
+        amplitudes = sort._get_neighbor_amplitudes(
+            recording=litke_recording, units=[unit], cache=source,
+            cache_columns=columns, noise_by_electrode=dict.fromkeys(neighbors, 1.0),
+            params=SortParams(),
+        )
+        assert set(amplitudes[7]) == set(neighbors)
+        for electrode in neighbors:
+            trace = litke_recording.get_data([electrode - 1])[:, 0]
+            expected = -trace[unit.spike_times]
+            np.testing.assert_array_equal(amplitudes[7][electrode], expected)
 
 
 def test_subset_cache(litke_recording, tmp_path, monkeypatch):

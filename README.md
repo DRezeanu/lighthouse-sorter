@@ -1,6 +1,9 @@
 # Lighthouse sorter
 
-Lighthouse selects units whose negative spike amplitudes form distinct groups on a single MEA electrode. It sorts Litke recordings or interleaved binary data, checks for duplicates across electrodes and writes Kilosort-style files for the full recording and each dataset.
+Lighthouse sorts Litke recordings and interleaved binary MEA data. It finds
+candidate units on individual electrodes, checks whether neighboring electrodes
+can separate mixed units, then removes duplicates and writes Kilosort-style files.
+Use `run_lighthouse()` to sort a recording and `SortParams` to adjust the settings.
 
 ## Install from a local checkout
 
@@ -41,7 +44,13 @@ run_lighthouse(
 )
 ```
 
-For long Litke recordings that require several electrode batches, add `cache_dir=Path("/path/to/scratch")` to the function call above. Choose an existing directory on a fast local drive with room for **2 bytes × n_samples × n_electrodes** (that's approximately 12GB per 10 mins of Litke recording on a 512-electrode array). Lighthouse will create a temporary .bin file to use for sorting, and it will delete this file when the sort finishes or if the sort raises an exception. By default it reads directly from the recordings with no temporary 'cache' file. This ONLY works for Litke recordings. Binary file input ignores `cache_dir`.
+For long recordings, add `cache_dir=Path("/path/to/scratch")` to the call above.
+Choose an existing directory on a fast internal drive. Lighthouse unpacks the
+selected channels and their first-ring neighbors into a temporary file. Allow
+**2 bytes × samples × unique cached channels** (about 12.3 GB for 10 minutes
+at 20 kHz across 512 channels). The cache is removed on completion or error.
+By default Lighthouse reads directly from the recording. Binary input ignores
+`cache_dir`.
 
 ## Sort a binary file
 
@@ -66,67 +75,99 @@ run_lighthouse(
 
 For a binary file that was concatenated from multiple datasets, supply one name per dataset and its starting sample index. For example `dataset_names=["first", "second"]` and `segment_starts=(0, 600_000)` means that your chunk is made up of two datasets, with dataset two starting at sample 600_000. Set the `dtype` param manually if the file uses a type other than int16.
 
-Both input types use the `SortParams()` dataclass by default, with default values. In the binary example above, we've changed the detection threshold from the default 3x to 4x the estimated noise level (`threshold_multiplier=4.0`). To sort a subset of electrodes, pass zero-based channel positions such as `channels=[0, 2, 7, 10]`, and only those electrodes will be sorted.
+Supply coordinates for **every channel in the file**, even when sorting a subset.
+Use the same distance units on both axes. Lighthouse estimates the array pitch
+as the median distance from each site to its nearest distinct site. Sites within
+1.2 times that pitch count as neighbors, excluding zero distances. This assumes
+a regular array. Missing sites or uneven spacing can change the inferred ring.
+Litke recordings use the array ID and the first ring from `litkeio`.
 
-Three optional arguments to `run_lighthouse` control how the sort runs.
+## How a unit is split
 
-- `memory_fraction=0.5` (default) uses half the available RAM to estimate how many electrodes to process at once. This is an estimate, not a hard memory limit, but if you have very little RAM, you may want to increase this value.
-- `max_threads` limits how many CPU threads will be used at once for the KDE step in the sorter. Multi-threaded execusion is much faster, and the default uses the physical core count of your machine when available, but you can set `max_threads=1` if you want serial execution.
-- `show_progress=False` hides the electrode progress bar.
+1. Lighthouse filters each selected channel, detects negative peaks and estimates
+   their amplitude distribution with a 1D kernel density estimate (KDE).
+   Well-separated amplitude groups become candidate units.
+2. A second pass filters each needed neighbor once. At each candidate spike time,
+   Lighthouse pairs the primary peak amplitude with the negated neighbor signal
+   at that same sample. Each axis uses its own electrode's noise estimate.
+3. For each neighbor, Lighthouse smooths a 2D histogram and assigns each spike
+   to the closer of the two tallest qualifying peaks. Both groups must meet the
+   count and fraction thresholds. The saddle is the highest density level at
+   which the two peaks remain connected, including diagonal connections.
+4. Lighthouse chooses the lowest qualifying saddle ratio across neighbors.
+   A candidate splits at most once. Both children receive new IDs and retain
+   the primary electrode, spike times and original peak amplitudes. If no
+   neighbor qualifies, the candidate stays intact. Deduplication follows.
+
+For either input format, `channels=[0, 2]` limits candidate detection to the
+first and third channels. In the binary example, channel 1 can still separate
+spikes on either selected channel. It cannot seed a candidate of its own.
+
+### Joint density settings
+
+Pass overrides through `params=SortParams(...)`. The binary example changes
+only the detection threshold from 3 to 4 times the noise estimate.
+
+| Setting | Default | Effect |
+| --- | ---: | --- |
+| `smoothing_bandwidth` | 0.65 | Gaussian standard deviation in electrode noise units. |
+| `min_relative_peak_height` | 0.05 | A peak must exceed 5% of the tallest peak's density. |
+| `split_min_fraction` | 0.10 | Each child must contain at least 10% of the parent's spikes. |
+| `split_min_spikes` | 100 | Each child must contain at least 100 spikes. |
+| `saddle_ratio_cutoff` | 0.50 | Saddle density divided by the lower peak's density must be strictly below this value. |
+
+For example, a child with 80 of 500 spikes passes the fraction threshold
+(16%) but fails the count threshold. Lowering `split_min_spikes` to 80 would
+let that pair proceed to the saddle check.
+
+### Runtime options
+
+- `memory_fraction=0.5` uses half the available RAM to estimate the channel
+  batch size. Reduce it for smaller batches. Actual memory use can vary.
+- `max_threads` limits concurrent 1D KDEs and defaults to the physical core
+  count when available. Set it to 1 for serial estimation.
+- `show_progress=False` hides cache and electrode progress bars.
 
 ## Read the output
 
-The Litke example writes to
+The Litke example writes three folders under `output_path`.
 
-- `.../data/sorted/experiment/chunk2/lighthouse/`
-- ``.../data/sorted/experimet/data008/lighthouse/` 
-- and 
-- `.../data/sorted/experiment/data009/lighthouse/`. 
+- `chunk2/lighthouse/`
+- `data008/lighthouse/`
+- `data009/lighthouse/`
 
-Each of these folders contains the following files:
+Each folder contains four files.
 
 | File | Contents |
 | --- | --- |
 | `spike_times.npy` | Sample indices of each detected spike in ascending order. In the chunk folder, these are relative to the start of the chunk. In the dataset folders, these times are relative to the individual dataset. |
 | `spike_clusters.npy` | Cluster ID for each detected spike |
-| `amplitudes.npy` | Absolute filtered peak amplitude for each spike |
+| `amplitudes.npy` | Absolute filtered peak amplitude on the primary electrode, in original signal units |
 | `cluster_group.tsv` | Chunk-wide list of retained cluster IDs and their initial `good` labels (for now there is no automated `mua` detection, so all the values in this file will read `good`. Future versions may use refractory errors to label `mua` units automatically.) |
 
 The three arrays align by spike. A spike at a dataset boundary belongs to the new dataset at sample zero. Cluster IDs can have gaps, so it is possible that a given cluster ID has no spikes in `dataset1` and all its spikes in `dataset2`.
 
 Lighthouse refuses to write into nonempty output folders unless you pass `overwrite=True`. If no units survive, it warns and leaves the folders untouched.
 
-Litke sorting also creates a `.csv` file that specifies dataset boundaries at the output path root. In this example, `.../data/sorted/experiment/chunk2.csv` will list each input directory name and its sample count in recording order. If an existing `chunk2.csv` exists but uses different dataset names, dataset order or dataset sample counts, Lighthouse will stops before sorting, even if `overwrite=True`. Choose a new chunk name or a different output root for a different recording. 
-
-In plain english: if you chunk 'data000, data001, data002' into 'chunk1' using kilosort2.5, you have to use the same datafiles if you want to create a 'lighthouse' sort for that same chunk name. In this example, you would end up with:
-
-```bash
-├── experiment
-│   ├── chunk1.csv
-│   ├── chunk1
-│   |   ├── kilosort2.5
-│   |   └── lighthouse
-│   ├── data000
-│   |   ├── kilosort2.5
-│   |   └── lighthouse
-│   ├── data001
-│   |   ├── kilosort2.5
-│   |   └── lighthouse
-|   └── data002
-│   |   ├── kilosort2.5
-│   |   └── lighthouse
-```
+Litke sorting also writes `chunk2.csv` under `output_path`. Each row contains an
+input directory name and sample count in recording order. Other sorters, such
+as Kilosort 2.5, can share this manifest. If an existing manifest differs in
+names, order or sample counts, Lighthouse stops before sorting, even with
+`overwrite=True`. Choose a new chunk name or output directory for a different
+recording.
 
 ## Reuse sorting settings
 
-For both input types, we also create a  chunk folder also contains a `params.json` file  that specifies the software versions, recording metadata and sorting settings. To repeat the Litke example in a new output directory, you can load the settings as a new `SortParams` object and supply the recording details again.
+The chunk folder contains `params.json` with software versions, recording
+metadata and sorting settings. To repeat the Litke example, reuse `data_paths`,
+`datasets` and `output_path` from that example.
 
 ```python
 from lighthouse_sorter import SortParams
 
-saved = SortParams.from_json("sorted/chunk2/lighthouse/params.json")
+saved = SortParams.from_json(output_path / "chunk2" / "lighthouse" / "params.json")
 run_lighthouse(
-    data_path=[raw / name for name in datasets],
+    data_path=data_paths,
     chunk_name="chunk2",
     dataset_names=datasets,
     raw_data_type="Litke",
@@ -135,7 +176,11 @@ run_lighthouse(
 )
 ```
 
-`SortParams.from_json()` reads only the sorting settings. If you selected a subset of channels, pass `channels` again.
+`SortParams.from_json()` reads only the sorting settings. Supply the recording
+details and any channel subset again. For binary input, retain the coordinate
+map separately. Older settings files that omit the joint density fields use
+the current defaults. Rerunning a historical 1D sort will include the joint
+splitting step.
 
 ## Review before analysis
 

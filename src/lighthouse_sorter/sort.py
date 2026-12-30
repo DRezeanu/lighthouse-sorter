@@ -1,4 +1,5 @@
 import csv
+from collections import defaultdict
 from itertools import pairwise
 from pathlib import Path
 from shutil import disk_usage
@@ -6,7 +7,7 @@ from tempfile import TemporaryDirectory
 from typing import Literal
 
 import numpy as np
-from litkeio import export_raw, get_adjacent_electrodes
+from litkeio import export_raw, LitkeReader
 from litkeio.export import OUTPUT_DTYPE
 from litkeio.unpack import validate_and_sort_channels
 from numpy.typing import DTypeLike
@@ -14,7 +15,11 @@ from psutil import cpu_count, virtual_memory
 from tqdm.auto import tqdm
 
 from lighthouse_sorter.recording import MEARecording
-from lighthouse_sorter.records import SortParams
+from lighthouse_sorter.records import (
+    SortParams,
+    LighthouseUnit,
+    ElectrodeData,
+)
 from lighthouse_sorter.detection import highpass_filter, detect_peaks
 from lighthouse_sorter.export import (
     export_data,
@@ -27,6 +32,7 @@ from lighthouse_sorter.cluster import (
     get_lighthouse_units,
     deduplicate_clusters,
 )
+from lighthouse_sorter.joint_density import run_2d_lighthouse
 
 
 def run_lighthouse(
@@ -51,8 +57,14 @@ def run_lighthouse(
 ) -> None:
     """Sort a recording using one set of parameters across all electrode chunks.
 
-    Pass one dataset name per recording segment. Channels are zero-based.
-    Binary input also requires sample_rate (Hz), n_channels and electrode_coordinates.
+    Pass one dataset name per recording segment. The zero-based channels list
+    limits 1D candidate detection. A second filtering pass reads first-ring
+    neighbors, including channels outside the selection. Joint amplitude
+    densities can split each candidate once before duplicate removal.
+
+    Binary input requires sample_rate (Hz), n_channels and electrode_coordinates
+    of shape (n_channels, 2) in file order, even for a subset. Neighbor selection
+    assumes regular spacing. Litke input uses the array ID for geometry.
 
     Write results under out_path/<chunk or dataset name>/lighthouse/.
     Only the chunk gets params.json. Litke runs share out_path/<chunk_name>.csv
@@ -62,7 +74,7 @@ def run_lighthouse(
 
     For long Litke recordings, pass an existing cache_dir to unpack the selected
     electrodes and their immediate neighbors once into a temporary file (two
-    bytes per sample per cached electrode). Only selected channels seed units.
+    bytes per sample per cached electrode).
     The default reads directly. Binary input ignores cache_dir.
 
     max_threads limits concurrent electrode KDEs. None uses the physical core
@@ -145,6 +157,7 @@ def run_lighthouse(
 
     electrode_data = []
     cache = None
+    cache_columns: dict[int, int] = {}
     scratch = None
     try:
         if raw_data_type == "Litke" and cache_dir is not None:
@@ -211,12 +224,37 @@ def run_lighthouse(
             electrode_data=electrode_data,
             valley_ratio_cutoff=params.valley_ratio_cutoff,
         )
+
+        noise_by_electrode = {
+            data.electrode_id: data.noise_sigma
+            for data in electrode_data
+        }
+        neighbor_amplitudes = _get_neighbor_amplitudes(
+            recording=recording,
+            units=units,
+            cache=cache,
+            cache_columns=cache_columns,
+            noise_by_electrode=noise_by_electrode,
+            params=params,
+        )
+
     finally:
         if scratch is not None:
             # Release the last slice and mapping before removing the file.
             raw_data = None
             cache = None
             scratch.cleanup()
+
+    units = run_2d_lighthouse(
+        units=units,
+        noise_by_electrode=noise_by_electrode,
+        neighbor_amplitudes=neighbor_amplitudes,
+        smoothing_bandwidth=params.smoothing_bandwidth,
+        min_relative_peak_height=params.min_relative_peak_height,
+        split_min_fraction=params.split_min_fraction,
+        split_min_spikes=params.split_min_spikes,
+        saddle_ratio_cutoff=params.saddle_ratio_cutoff,
+    )
 
     deduplicate_clusters(
         detected_units=units,
@@ -250,18 +288,99 @@ def run_lighthouse(
     if manifest_rows is not None:
         write_chunk_manifest(manifest_path, manifest_rows)
 
+def _get_neighbor_amplitudes(
+    recording: MEARecording,
+    units: list[LighthouseUnit],
+    cache: np.memmap | None,
+    cache_columns: dict[int, int],
+    noise_by_electrode: dict[int, float],
+    params: SortParams,
+) -> dict[int, dict[int, np.ndarray]]:
+    """Map unit ID and neighbor ID to noise-normalized negative signal values.
+
+    Each array follows the primary unit's spike times. Estimate noise on this
+    pass for neighbors outside the original channel selection.
+    """
+
+    electrode_requests = _build_neighbor_dict(
+        recording=recording,
+        units=units,
+    )
+
+    channel_by_electrode = {
+        electrode: channel for channel, electrode in enumerate(recording.electrode_ids)
+    }
+    neighbor_amplitudes = defaultdict(dict)
+    for electrode, requested_units in electrode_requests.items():
+        channel = channel_by_electrode[electrode]
+        if cache is None:
+            raw_data = recording.get_data([channel])[:, 0]
+        else:
+            raw_data = cache[:, cache_columns[channel]]
+
+        filtered = highpass_filter(
+            raw_data=raw_data,
+            sample_rate=recording.sample_rate,
+            high_pass_hz=params.high_pass_hz,
+            order=params.filter_order,
+            subtract_mean=params.subtract_mean,
+        )
+
+        if electrode in noise_by_electrode:
+            noise_sigma = noise_by_electrode[electrode]
+        else:
+            noise_sigma = np.median(np.abs(filtered)) / 0.6745
+
+        if noise_sigma <= 0:
+            continue
+
+        for unit in requested_units:
+            amplitudes = -filtered[unit.spike_times] / noise_sigma
+            neighbor_amplitudes[unit.unit_id][electrode] = amplitudes
+
+    return neighbor_amplitudes
+
+
+def _build_neighbor_dict(
+    recording: MEARecording,
+    units: list[LighthouseUnit],
+) -> dict[int, list[LighthouseUnit]]:
+    """Build a dictionary that connects each electrode to every LighthouseUnit
+    that needs it for joint 2d amplitude detection.
+    """
+
+    units_by_electrode = defaultdict(list)
+    for unit in units:
+        units_by_electrode[unit.electrode_id].append(unit)
+
+    unit_electrodes = list(units_by_electrode)
+    neighbors = recording.get_adjacent_electrodes(unit_electrodes)
+
+    requests = defaultdict(list)
+    for primary, group in zip(unit_electrodes, neighbors, strict=True):
+        for electrode in group:
+            requests[electrode].extend(units_by_electrode[primary])
+
+    return requests
+
 
 def _litke_cache_channels(recording: MEARecording, channels: list[int]) -> list[int]:
     """Include one ring of neighbors without expanding the detection list."""
+
+    assert isinstance(recording.reader, LitkeReader), (
+            'Using cached recordings requires a Litke recording'
+    )
+
     if channels == list(range(recording.n_electrodes)):
         return channels
 
     electrodes = recording.electrode_ids[channels].tolist()
-    neighbors = get_adjacent_electrodes(
-        recording.reader.array_id, electrodes, radius=1
-    )
-    # Litke electrode IDs start at one. Recording channels start at zero.
-    neighbor_channels = {electrode - 1 for group in neighbors for electrode in group}
+    neighbors = recording.get_adjacent_electrodes(electrodes)
+    neighbor_ids = {electrode for group in neighbors for electrode in group}
+    neighbor_channels = {
+        channel for channel, electrode in enumerate(recording.electrode_ids)
+        if electrode in neighbor_ids
+    }
     return sorted(neighbor_channels.union(channels))
 
 
@@ -272,6 +391,10 @@ def _create_cache(
     *,
     show_progress: bool,
 ) -> np.memmap:
+
+    assert isinstance(recording.reader, LitkeReader), (
+        'Using cached recordings requires a Litke recording'
+    )
 
     bytes_per_sample = len(channels) * np.dtype(OUTPUT_DTYPE).itemsize
     required_bytes = recording.n_samples * bytes_per_sample

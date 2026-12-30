@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 from scipy.signal import periodogram
 
-from lighthouse_sorter import run_lighthouse, sort
+from lighthouse_sorter import SortParams, run_lighthouse, sort
 from lighthouse_sorter.detection import highpass_filter
 
 
@@ -61,6 +61,36 @@ def load_output(root, name):
         np.load(folder / filename)
         for filename in ('spike_times.npy', 'spike_clusters.npy', 'amplitudes.npy')
     )
+
+
+def test_binary_subset_splits_using_unselected_channel_zero(tmp_path):
+    data, trains = planted_recording(np.random.default_rng(42))
+    times = trains[3]
+    # Channel 1 has a single amplitude mode. Only channel 0 distinguishes
+    # the two groups, and its own delayed spikes must never seed units.
+    data[times[::2], 1] -= 600
+    path = tmp_path / 'subset.bin'
+    data[:, 1:].tofile(path)
+
+    def run(output, params):
+        run_lighthouse(
+            path, 'chunk', ['first'], 'Binary', output, channels=[1],
+            sample_rate=SAMPLE_RATE, n_channels=2,
+            electrode_coordinates=np.array([[0, 0], [60, 0]]),
+            params=params, show_progress=False,
+        )
+        return load_output(output, 'chunk')
+
+    exported, clusters, _ = run(tmp_path / 'default', SortParams())
+    np.testing.assert_array_equal(exported, times)
+    assert len(np.unique(clusters)) == 2
+    np.testing.assert_array_equal(exported[clusters == clusters[0]], times[::2])
+
+    # Require one more spike than either planted child contains.
+    params = SortParams(split_min_spikes=len(times) // 2 + 1)
+    exported, clusters, _ = run(tmp_path / 'unsplit', params)
+    np.testing.assert_array_equal(exported, times)
+    assert len(np.unique(clusters)) == 1
 
 
 def test_sort_planted_spikes(tmp_path, monkeypatch):

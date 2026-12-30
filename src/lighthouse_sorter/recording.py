@@ -5,9 +5,10 @@ import numbers
 import numpy as np
 from numpy.typing import DTypeLike
 
-from litkeio import LitkeReader
-from litkeio import get_electrode_coordinates
+from litkeio import LitkeReader, get_electrode_coordinates
+from litkeio import get_adjacent_electrodes as get_litke_neighbors
 from litkeio.unpack import validate_and_sort_channels
+from scipy.spatial.distance import cdist
 
 class MEARecording:
 
@@ -46,6 +47,45 @@ class MEARecording:
 
         self.electrode_coordinates = electrode_coordinates
 
+    def get_adjacent_electrodes(self, electrodes: list[int]) -> list[list[int]]:
+        """Return sorted first-ring electrode IDs in request order.
+
+        IDs are one-based for Litke and zero-based for binary recordings.
+        Binary maps assume a regular array. Estimate pitch from all recorded
+        sites, including those outside the requested subset.
+        """
+        if len(electrodes) == 0:
+            return []
+
+        if isinstance(self.reader, LitkeReader):
+            return get_litke_neighbors(
+                array_id=self.reader.array_id, electrodes=electrodes, radius=1
+            )
+
+        for electrode in electrodes:
+            if (
+                isinstance(electrode, bool)
+                or not isinstance(electrode, numbers.Integral)
+                or not 0 <= electrode < self.n_electrodes
+            ):
+                raise ValueError(f'Invalid binary electrode ID: {electrode!r}.')
+
+        coordinates = self.electrode_coordinates
+        if not np.isfinite(coordinates).all():
+            raise ValueError('Binary electrode coordinates must be finite.')
+
+        distances = cdist(coordinates, coordinates)
+        # Exclude self and coincident sites from both pitch and adjacency.
+        distances[distances == 0] = np.inf
+        pitch = np.median(distances.min(axis=1))
+        if not np.isfinite(pitch):
+            return [[] for _ in electrodes]
+
+        cutoff = 1.2 * pitch
+        return [
+            np.flatnonzero(distances[electrode] <= cutoff).tolist()
+            for electrode in electrodes
+        ]
 
     def get_data(
         self,

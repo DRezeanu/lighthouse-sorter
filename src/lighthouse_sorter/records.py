@@ -1,5 +1,6 @@
 import json
 from dataclasses import dataclass
+from numbers import Integral
 from pathlib import Path
 
 import numpy as np
@@ -14,6 +15,12 @@ class SortParams:
     valley_prominence is the minimum valley prominence as a fraction of the
     maximum KDE density on each electrode. Set it to zero to keep all valleys.
     Duplicate trains must each exceed duplicate_cutoff at the same lag.
+
+    smoothing_bandwidth is the Gaussian standard deviation in electrode noise
+    units. A joint density peak must exceed min_relative_peak_height times
+    the tallest peak's height. Each child must contain at least split_min_spikes
+    spikes and at least split_min_fraction of the parent's spikes. The saddle
+    height divided by the lower peak's height must be below saddle_ratio_cutoff.
     """
 
     # detection.py
@@ -31,11 +38,32 @@ class SortParams:
     duplicate_cutoff: float = 0.8
     valley_prominence: float = 0.002
 
+    # joint_density.py
+    smoothing_bandwidth: float = 0.65
+    min_relative_peak_height: float = 0.05
+    split_min_fraction: float = 0.10
+    split_min_spikes: int = 100
+    saddle_ratio_cutoff: float = 0.50
+
     def __post_init__(self) -> None:
         if not 0 <= self.valley_prominence <= 1:
             raise ValueError("valley_prominence must be between 0 and 1.")
         if self.jitter_ms >= self.dead_time_ms / 2:
             raise ValueError("jitter_ms must be less than half of dead_time_ms.")
+        if not np.isfinite(self.smoothing_bandwidth) or self.smoothing_bandwidth <= 0:
+            raise ValueError("smoothing_bandwidth must be finite and positive.")
+        if not 0 <= self.min_relative_peak_height <= 1:
+            raise ValueError("min_relative_peak_height must be between 0 and 1.")
+        if not 0 <= self.split_min_fraction <= 0.5:
+            raise ValueError("split_min_fraction must be between 0 and 0.5.")
+        if (
+            isinstance(self.split_min_spikes, bool)
+            or not isinstance(self.split_min_spikes, Integral)
+            or self.split_min_spikes < 1
+        ):
+            raise ValueError("split_min_spikes must be a positive integer.")
+        if not 0 <= self.saddle_ratio_cutoff <= 1:
+            raise ValueError("saddle_ratio_cutoff must be between 0 and 1.")
 
     @classmethod
     def from_json(cls, path: str | Path) -> "SortParams":

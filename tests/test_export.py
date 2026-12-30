@@ -21,6 +21,10 @@ def recording(monkeypatch):
     )
     recording.get_data.return_value = np.zeros((3000, 1), dtype=np.int16)
     monkeypatch.setattr(sort, '_load_mea_recording', lambda **kwargs: recording)
+    # Supply noise for the planted units and leave them unsplit for export.
+    peaks = [Mock(electrode_id=number, noise_sigma=1.0) for number in (0, 1, 2)]
+    monkeypatch.setattr(sort, 'detect_peaks', lambda **kwargs: peaks)
+    monkeypatch.setattr(sort, '_get_neighbor_amplitudes', lambda **kwargs: {})
     monkeypatch.setattr(sort, 'get_electrode_density', lambda **kwargs: None)
     return recording
 
@@ -44,7 +48,14 @@ def test_segment_export_and_overwrite(tmp_path, recording, monkeypatch):
     recording.get_data.assert_not_called()
     assert not (tmp_path / 'chunk').exists()
 
-    params = SortParams(threshold_multiplier=4.0)
+    params = SortParams(
+        threshold_multiplier=4.0,
+        smoothing_bandwidth=0.75,
+        min_relative_peak_height=0.08,
+        split_min_fraction=0.15,
+        split_min_spikes=125,
+        saddle_ratio_cutoff=0.4,
+    )
     run_lighthouse(*args, params=params, overwrite=True, show_progress=False)
     manifest = tmp_path / 'chunk.csv'
     assert manifest.read_text() == 'data001,1000\ndata002,1000\ndata003,1000\n'
